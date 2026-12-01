@@ -442,7 +442,7 @@ console.log('[post-upgrade] Complete!');
 
 ### 5.6 Session-start context injection (shards.d)
 
-Written for **Zylos Core 1.0.0 and later**, including the 1.0 prerelease line.
+Written for **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
 but migration behavior, the built-in shard count and hook synchronization paths
 differ. For 0.9.6, consult the corresponding version of the Core documentation.
@@ -589,7 +589,7 @@ scripts/send.js "12345" "[MEDIA:file]/path/to/document.pdf"
 
 ### 7.3 Prewarming a session group and eviction exemption
 
-Requires **Zylos Core 1.0.0-beta.23 or later** in multi-session mode. Use these sparingly: every exempt session keeps a slot that other conversations may need.
+Requires **Zylos Core 1.0.0 or later** in multi-session mode. Use these sparingly: every exempt session keeps a slot that other conversations may need.
 
 - **When to prewarm.** `zylos group start --group <group> [--timeout <seconds>]` starts a session group without a message, for a component whose own session must be ready in advance (for example, before a scheduled voice call). Start only your component's own groups.
 - **When to exempt.** Add `--evict-exempt` only when stopping the session midway would cause real loss (for example, a live call in progress). Plain prewarming must not use it.
