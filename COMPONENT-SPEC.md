@@ -442,7 +442,7 @@ console.log('[post-upgrade] Complete!');
 
 ### 5.6 Session-start context injection (shards.d)
 
-Written for **Zylos Core 1.0.0 and later**, including the 1.0 prerelease line.
+Written for **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
 but migration behavior, the built-in shard count and hook synchronization paths
 differ. For 0.9.6, consult the corresponding version of the Core documentation.
