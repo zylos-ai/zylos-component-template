@@ -510,7 +510,7 @@ Core preserves component and user hooks on both runtimes. Old declarations with
 a session-start warning: it no longer removes legacy hooks on the component's
 behalf.
 
-See the authoritative Core [session-start shard reference](https://github.com/zylos-ai/zylos-core/blob/multi-session/prerelease/skills/activity-monitor/references/session-start-shards.md) for validation, synchronization and restart behavior in both session modes, runtime differences, diagnostics, and lifecycle details.
+See the authoritative Core [session-start shard reference](https://github.com/zylos-ai/zylos-core/blob/main/skills/activity-monitor/references/session-start-shards.md) for validation, synchronization and restart behavior in both session modes, runtime differences, diagnostics, and lifecycle details.
 
 ---
 
@@ -594,10 +594,10 @@ Requires **Zylos Core 1.0.0 or later** in multi-session mode. Use these sparingl
 - **When to prewarm.** `zylos group start --group <group> [--timeout <seconds>]` starts a session group without a message, for a component whose own session must be ready in advance (for example, before a scheduled voice call). Start only your component's own groups.
 - **When to exempt.** Add `--evict-exempt` only when stopping the session midway would cause real loss (for example, a live call in progress). Plain prewarming must not use it.
 - **Cost.** An exempt session holds its slot and is never evicted to free room for another group. When every slot is held by exempt sessions, other groups' new messages wait and new start requests get `no_capacity`.
-- **Limits.** The exemption skips capacity eviction only; memory-pressure reclaim and TTL reclaim still apply. It ends when the group's slot record is removed (TTL reclaim, eviction, release and so on). Components cannot release a session or clear the exemption from outside; when the critical work ends, have the agent in that session request release (see [Core's release request](https://github.com/zylos-ai/zylos-core/blob/multi-session/prerelease/skills/activity-monitor/references/multi-session-reclaim.md#multi-session-reclaim-configuration)) instead of holding the slot until TTL.
+- **Limits.** The exemption skips capacity eviction only; memory-pressure reclaim and TTL reclaim still apply. It ends when the group's slot record is removed (TTL reclaim, eviction, release and so on). Components cannot release a session or clear the exemption from outside; when the critical work ends, have the agent in that session request release (see [Core's release request](https://github.com/zylos-ai/zylos-core/blob/main/skills/activity-monitor/references/multi-session-reclaim.md#multi-session-reclaim-configuration)) instead of holding the slot until TTL.
 - **Results.** The command prints one JSON line; exit codes are `started` 0, `already_running` 3, `no_capacity` 4, `timeout` 5 (1 for errors). `no_capacity` is not queued and nothing starts later; the component decides whether to retry or give up. `timeout` only stops waiting: the start continues but the exemption is not applied, so run the same command again after the group is up (it answers `already_running`) to apply it.
 
-The authoritative rules are in Core's [multi-session reclaim reference](https://github.com/zylos-ai/zylos-core/blob/multi-session/prerelease/skills/activity-monitor/references/multi-session-reclaim.md); follow it where details differ.
+The authoritative rules are in Core's [multi-session reclaim reference](https://github.com/zylos-ai/zylos-core/blob/main/skills/activity-monitor/references/multi-session-reclaim.md); follow it where details differ.
 
 ---
 
