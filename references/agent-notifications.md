@@ -47,17 +47,13 @@ control usually only makes sense in one specific conversation:
 
 - browser-remote's Escape interrupt goes to the session the user is
   interrupting;
-- openmax's "unread DM" reminder goes to the session of that DM
-  (`openmax:dm-<conversation id>`).
+- openmax's "unread DM" reminder goes to the session of that DM.
 
 Use `origin` only for a notice that genuinely belongs to no session. In single
 mode after migration the only target is `origin`.
 
-**Full group name.** `--group` takes the complete name, including your
-component namespace: `<component>:<name>` for a conversation's group, or
-`<component>` for your overall group. Unlike `c4-receive --session-group`, Core
-adds no prefix. Get `<name>` from the same mapping the receiver uses
-(`sessionGroupFromEndpoint`, see communication.md "Session Groups").
+**Full group name.** Resolve the [full group name](./communication.md#full-group-names)
+before passing it to `--group`.
 
 **Acknowledgement deadline.** A targeted control that keeps the ack suffix must
 pass `--ack-deadline <seconds>`; otherwise Core rejects it with
