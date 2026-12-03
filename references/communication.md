@@ -110,9 +110,28 @@ stored the message and then retrying would deliver the message twice.
 ## Session Groups
 
 With a multi-session Core, each inbound message can carry a session group and
-Core runs each group as its own agent conversation. The component chooses the
-in-component name; Core prefixes the component namespace (never add it yourself).
-Messages sent without a group go to the component's overall group.
+Core runs each group as its own agent conversation.
+
+### Full group names
+
+A conversation's full group name is `<namespace>:<local-group>`. The
+component's overall group is the namespace alone. Core assigns the namespace.
+It usually matches the component name, but a collision can add a suffix such
+as `-2`. Use Core's lookup so the component works with its assigned namespace.
+
+Pass the installed component name and the local group from the receiver's
+mapping. The first command prints the full group name. The second looks up
+the namespace binding when you only need the namespace.
+
+```sh
+node ~/zylos/.claude/skills/comm-bridge/scripts/c4-db.js session-group "$component" --session-group "$local_group"
+node ~/zylos/.claude/skills/comm-bridge/scripts/c4-db.js namespace get "$component"
+```
+
+Pass the full name to `c4-control --group`, `zylos group start --group`, and
+other Core commands that target a group, such as `c4-send internal`. Pass only
+the local group to `c4-receive --session-group`. Core adds the namespace there
+and uses the overall group when the option is omitted.
 
 ### Core contract (required)
 
