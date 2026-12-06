@@ -59,8 +59,13 @@ function sendToC4(source, endpoint, content, { onReject, sessionGroup } = {}) {
     }
     const response = parseC4Response(error.stdout || stdout);
     if (response?.ok === false && response.error?.message) return handleRejection(response);
-    // Retry once after 2s
-    console.warn(`[${source}] C4 send failed, retrying: ${error.message}`);
+    const neverStarted = typeof error.syscall === 'string' && error.syscall.startsWith('spawn');
+    if (!neverStarted) {
+      console.warn(`[${source}] C4 outcome unknown: ${error.message}`);
+      if (onReject) onReject(MAYBE_LOST);
+      return;
+    }
+    console.warn(`[${source}] C4 did not start, retrying: ${error.message}`);
     setTimeout(() => {
       execFile(process.execPath, args(), { encoding: 'utf8' }, (retryError, retryStdout) => {
         if (!retryError) return;
@@ -102,10 +107,20 @@ Neither lookup nor argument construction caches support across calls, so both
 the initial send and its retry see the current manifest.
 
 Gate future optional C4 arguments with the same manifest lookup.
-The example keeps a single retry after 2 seconds for transport errors and calls
-`onReject` immediately for structured rejections. It uses `execFile` with an
-argument array and sets no timeout of its own: killing c4-receive after Core
-stored the message and then retrying would deliver the message twice.
+### Receiver timeout and retries
+
+By default, run `c4-receive` without a component-level subprocess timeout.
+If the component needs a deadline, allow time for process startup, Core's
+route wait, the fallback route, and the database write. The JSON result
+can also wait for a status notice after the write. Include that time when the
+component waits for the result. Check the budget against the supported Core
+versions and verify it in an isolated test where the activity monitor stays
+silent. The receiver should return a result and store the message once.
+
+An expired deadline without a structured result leaves the commit state unknown.
+Tell the user the message may not have arrived and do not resend automatically.
+The example retries once after 2 seconds only when process creation failed.
+Use the structured result when Core returns one.
 
 ## Session Groups
 
@@ -208,8 +223,9 @@ sendToC4('discord', endpoint, message, { onReject, sessionGroup });
 - Classify by `error.persisted` (see the example above): a non-empty array means
   Core already stored the message, so send nothing, do not resend, and only clear
   typing and reaction; an empty array means nothing was stored, so tell the user
-  to try again later; no array (or c4-receive failing twice) means unknown, so
-  say the message may not have arrived and to resend if there is no reply.
+  to try again later. Without an array, the commit state is unknown.
+  Tell the user the message may not have arrived and follow the
+  [receiver timeout and retry guidance](#receiver-timeout-and-retries).
 
 ### Tests and acceptance
 
