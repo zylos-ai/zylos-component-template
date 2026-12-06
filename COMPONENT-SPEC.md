@@ -143,6 +143,7 @@ Component documentation...
 | upgrade.branch | No | Tracking branch, default main |
 | config.required | No | Required config items (collected on install) |
 | config.optional | No | Optional config items (with defaults) |
+| next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
 
