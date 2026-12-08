@@ -228,7 +228,7 @@ non-sandbox path. In the sandbox, Core mounts the staged target for
 `pre-upgrade` and runs `rollback` from the switched target. Both hooks and
 their local imports must use only built-in modules available on the
 component's supported Node.js versions. `post-upgrade` can use installed
-component dependencies. See [Lifecycle Hooks](COMPONENT-SPEC.md#5-lifecycle-hooks).
+component dependencies. See [Lifecycle Hooks](COMPONENT-SPEC.md#5-hooks-specification).
 
 **These hooks run on every upgrade path** — including no-op version bumps,
 branch installs (`zylos add <name> --branch <b>`), `zylos upgrade <name>`,
