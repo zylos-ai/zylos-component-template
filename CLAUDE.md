@@ -216,10 +216,18 @@ Example URL behavior:
 |------|------|---------|
 | `configure.js` | After zylos collects `config.required` | Non-interactively write collected values to config.json |
 | `post-install.js` | After `zylos add` | Create data dirs, default config |
-| `pre-upgrade.js` | Before `zylos upgrade` | Backup config. Exit 1 to abort |
-| `post-upgrade.js` | After `zylos upgrade` | Migrate config schema |
+| `pre-upgrade.js` | From the target release before it replaces the installed files | Back up data and validate prerequisites. Exit nonzero to abort |
+| `post-upgrade.js` | From the installed target after the file switch and dependency installation | Migrate config schema |
+| `rollback.js` | From the target release during rollback, before Core restores the previous files | Undo upgrade effects |
 
 ### Upgrade Hook Requirements
+
+Core runs `pre-upgrade` and `rollback` from the staged target release on the
+non-sandbox path. In the sandbox, Core mounts the staged target for
+`pre-upgrade` and runs `rollback` from the switched target. Both hooks and
+their local imports must use only built-in modules available on the
+component's supported Node.js versions. `post-upgrade` can use installed
+component dependencies. See [Lifecycle Hooks](COMPONENT-SPEC.md#5-lifecycle-hooks).
 
 **These hooks run on every upgrade path** — including no-op version bumps,
 branch installs (`zylos add <name> --branch <b>`), `zylos upgrade <name>`,

@@ -2,7 +2,8 @@
 /**
  * Pre-upgrade hook for zylos-{{COMPONENT_NAME}}
  *
- * Called by Claude BEFORE CLI upgrade steps.
+ * Core runs this hook from the staged target before switching installed files.
+ * This hook and its local imports use only built-in Node.js modules.
  * If this hook fails (exit code 1), the upgrade is aborted.
  *
  * This hook handles:

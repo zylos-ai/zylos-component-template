@@ -43,7 +43,8 @@ This document defines the development specification for Zylos components, based 
 ├── hooks/                # Lifecycle hooks
 │   ├── post-install.js   # Post-install hook
 │   ├── pre-upgrade.js    # Pre-upgrade hook
-│   └── post-upgrade.js   # Post-upgrade hook
+│   ├── post-upgrade.js   # Post-upgrade hook
+│   └── rollback.js       # Optional rollback hook
 ├── src/                  # Source code
 │   ├── index.js          # Main entry point
 │   └── lib/              # Module directory
@@ -96,6 +97,7 @@ lifecycle:
     post-install: hooks/post-install.js
     pre-upgrade: hooks/pre-upgrade.js
     post-upgrade: hooks/post-upgrade.js
+    rollback: hooks/rollback.js
   preserve:                              # Files preserved during upgrade
     - config.json
     - data/
@@ -405,13 +407,26 @@ console.log('[post-install] Complete!');
 
 ### 5.4 pre-upgrade.js
 
-Executed before upgrade, used for:
-- Backing up critical data
-- Validating upgrade prerequisites
+Core runs the target release's `pre-upgrade` from its staged directory before
+switching the installed files. Use it to back up critical data and validate
+upgrade prerequisites. A nonzero exit aborts the upgrade.
+
+The optional `rollback` hook undoes effects of a failed upgrade before Core
+restores the previous files. Non-sandbox upgrades run it from the same
+staged release directory. Sandboxed upgrades run it from the switched
+target tree inside the sandbox.
+
+Both hooks and the local modules they import must use only built-in modules
+available on the component's supported Node.js versions. Keep the hooks
+independent of third-party packages from `package.json` because the
+non-sandbox path executes the staged code before dependencies are installed
+there.
 
 ### 5.5 post-upgrade.js
 
-Executed after upgrade, used for:
+Core runs the target release's `post-upgrade` after switching the installed
+files and installing dependencies. This hook can use component dependencies.
+Use it for:
 - Config schema migrations
 - Data format updates
 
