@@ -71,6 +71,7 @@ This document defines the development specification for Zylos components, based 
 3. **Secrets in config.json**: `~/zylos/components/<component>/config.json` (mark `sensitive: true` in SKILL.md)
 4. **Code can be overwritten on upgrade, data is preserved**
 5. **Tests never ship**: zylos installs from the GitHub source archive, and `.gitattributes` `export-ignore` keeps `test/` (and any `__tests__/`, `*.test.js`) out of it, so fake tokens and mock binaries in fixtures never reach users' security scanners. Runtime code must not read anything under `test/`
+6. **Paths from `ZYLOS_DIR`**: resolve `~/zylos` as `process.env.ZYLOS_DIR` with a `~/zylos` fallback, never from `HOME` alone. In the Core 1.1.0 component sandbox the code is mounted read-only at `/zylos/component`, the data directory read-write at `/zylos/data` (both also under their usual names below `/zylos`), and nothing else from the host; see [references/sandbox.md](./references/sandbox.md)
 
 ---
 

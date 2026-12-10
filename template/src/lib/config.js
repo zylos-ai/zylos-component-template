@@ -1,15 +1,18 @@
 /**
  * Configuration loader for zylos-{{COMPONENT_NAME}}
  *
- * Loads config from ~/zylos/components/{{COMPONENT_NAME}}/config.json
+ * Loads config from <ZYLOS_DIR>/components/{{COMPONENT_NAME}}/config.json
+ * (ZYLOS_DIR defaults to ~/zylos)
  * with hot-reload support via file watcher.
  */
 
 import fs from 'fs';
 import path from 'path';
 
-const HOME = process.env.HOME;
-export const DATA_DIR = path.join(HOME, 'zylos/components/{{COMPONENT_NAME}}');
+// ZYLOS_DIR is set in the component sandbox (/zylos), where HOME is not the
+// owner's home; on the host it may be unset.
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+export const DATA_DIR = path.join(ZYLOS_DIR, 'components/{{COMPONENT_NAME}}');
 export const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 // Default configuration
