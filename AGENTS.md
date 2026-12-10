@@ -87,7 +87,7 @@ find . -type f -exec sed -i "s|{{COMPONENT_NAME}}|$NAME|g" {} \;
 ### Step 4: Handle Component Type
 
 - **communication**: Keep all files as-is
-- **capability / utility**: Delete `scripts/send.js`
+- **capability / utility**: Delete `scripts/send.js`, `src/lib/outbound.js` and `test/outbound.test.js`, and remove the `c4:` and `c4_capabilities:` blocks from SKILL.md
 
 ### Step 5: Implement Component Logic
 
@@ -415,7 +415,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] PM2 can manage the service (`pm2 start ecosystem.config.cjs`)
 - [ ] Notices to the agent follow [references/agent-notifications.md](./references/agent-notifications.md): ordinary message if it should feed Memory Sync, otherwise a control; every `c4-control.js enqueue` passes `--group` (the session the control relates to) unless config is readable and has no `session_mode`, and uses only options the sandbox client accepts
 - [ ] Runs unchanged in the component sandbox ([references/sandbox.md](./references/sandbox.md) "Acceptance"): no path built from `HOME` without `ZYLOS_DIR`; needed access declared in SKILL.md `sandbox:` or the README
-- [ ] (communication) scripts/send.js sends text and media
+- [ ] (communication) scripts/send.js sends text and media, and sends a body with its files as one native message (`sendWithAttachments`, see references/communication.md "Message Sending")
 - [ ] (communication) Messages forwarded to C4 in correct format
 
 ## Reference Implementations

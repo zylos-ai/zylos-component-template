@@ -569,14 +569,30 @@ Communication components need to implement the C4 interface.
 
 Location: `scripts/send.js`
 
+The template's SKILL.md declares `c4.delivery: stdin`, so Core runs
+`send.js` with no arguments and one JSON delivery packet on stdin. Older Core
+passes the endpoint and message as arguments instead; `send.js` accepts both.
+
 ```bash
-# Usage
+# Stdin delivery (current Core)
+echo '{"version":1,"c4_id":123,"channel":"<name>","endpoint_id":"12345","session_group":"<name>:dm-12345","content":"Hello"}' \
+  | node scripts/send.js
+
+# Argument delivery (older Core)
 node scripts/send.js <endpoint_id> "<message>"
 
 # Return
 # 0: Success
 # non-0: Failure
 ```
+
+With `c4_capabilities.attachments: true` (top level of the frontmatter, not
+inside `c4:`), files the agent sends arrive in the same packet as
+`attachments: [{ "kind": "image" | "file", "path": "<abs path>", "name": "<original file name>" }]`
+(1-10 entries) and `content` is the body alone, possibly empty. Core's
+[content protocol](https://github.com/zylos-ai/zylos-core/blob/main/docs/c4-content-protocol.md#post-storage-stdin-delivery)
+is authoritative. `src/lib/outbound.js` parses both inputs; see
+[references/communication.md](./references/communication.md#message-sending-scriptssendjs).
 
 ### 7.2 Message Format
 
@@ -594,7 +610,10 @@ howardzhou said: @bot please check
 </current-message>
 ```
 
-**Sending (Claude → External)**:
+**Sending (Claude → External)**: `content` (or the argument message) is the
+text to send. A single `[MEDIA:<kind>]<path>` line is one media file; this
+is the legacy form, and what Core sends one file at a time to components
+that do not declare `c4_capabilities.attachments`.
 ```bash
 # Plain text
 scripts/send.js "12345" "Hello"

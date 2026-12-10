@@ -335,7 +335,55 @@ See `comm-bridge/references/c4-send.md` for the full specification.
 
 ## Message Sending (scripts/send.js)
 
-Implement `sendText()` and `sendMedia()` in the template:
+Core runs `scripts/send.js` once per outbound message. With the template's
+`c4.delivery: stdin` it passes no arguments and a JSON packet on stdin; older
+Core passes `<endpoint_id> <message>` as arguments. `src/lib/outbound.js`
+reads both, checks the packet and calls one of three platform functions in
+`send.js`. Copy `outbound.js` unchanged and implement only these:
+
+| Function | Called for |
+|---|---|
+| `sendText(endpoint, text)` | Plain text |
+| `sendMedia(endpoint, kind, path)` | A single `[MEDIA:<kind>]<path>` line (legacy form) |
+| `sendWithAttachments(endpoint, text, attachments)` | A body with 1-10 files, as one native message |
+
+**Attachments.** The template declares, at the top level of the SKILL.md
+frontmatter and never inside `c4:` (older Core rejects unknown keys there):
+
+```yaml
+c4:
+  delivery: stdin
+c4_capabilities:
+  attachments: true
+```
+
+Files the agent sends then arrive in the packet as
+`attachments: [{ kind: 'image' | 'file', path, name }]`, and `content` holds
+only the body, which may be empty. In `sendWithAttachments`:
+
+- Send the body and all files as one platform message (for example the body
+  as the caption). When `text` is empty, send only the files; never send an
+  empty text message.
+- Upload from `path` right away. For a sandboxed component it is a staged copy
+  under `/zylos/data/.c4-outbound/` that Core removes after about an hour, so
+  never store the path for later. Show `name` (the original file name) to the
+  recipient.
+- `outbound.js` has already checked that every file exists and is readable, so
+  a bad path fails before anything is sent.
+
+The C4 row for such a message stores the body followed by one
+`[ATTACHED: <host path>]` line per file, so `content` never equals the stored
+row. A component that checks the packet against its C4 row must use Core's
+`validateDeliveryPacket(packet, row)`, never compare `content` with the row
+directly. The BeforeSend hook sees only the body.
+
+In the component's own SKILL.md, tell the agent to send files per the
+comm-bridge rules. Do not show Core's send flag for files: an older Core
+would send it as literal text. Components that do not declare the capability
+still receive files, as the body followed by one `[MEDIA:<kind>]<path>`
+message per file.
+
+Example `sendText()`:
 
 ```javascript
 async function sendText(endpoint, text) {
