@@ -15,8 +15,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/{{COMPONENT_NAME}}');
+// ZYLOS_DIR is set in the component sandbox (/zylos), where HOME is not the
+// owner's home; on the host it may be unset.
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const DATA_DIR = path.join(ZYLOS_DIR, 'components/{{COMPONENT_NAME}}');
 
 // Minimal initial config - full defaults are in src/lib/config.js
 const INITIAL_CONFIG = {

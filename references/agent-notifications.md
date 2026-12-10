@@ -37,10 +37,13 @@ execFile(process.execPath,
 
 Once `<ZYLOS_DIR>/.zylos/config.json` contains `session_mode` (multi mode, or
 single mode after migration), Core rejects a control without `--group` with
-`CONTROL_TARGET_REQUIRED` and queues nothing. Only an install whose config has
-no `session_mode` accepts a control without `--group`; do not pass `--group`
-there. Read the config at send time, not once at startup: the owner can switch
-modes while the component runs.
+`CONTROL_TARGET_REQUIRED` and queues nothing. Core treats a config it cannot
+read the same way, and in the [component sandbox](./sandbox.md) the config is
+not visible and `--group` is always required. So pass `--group` unless the
+config is readable and has no `session_mode`; only such an install accepts a
+control without `--group`, and you do not pass it there. Read the config at
+send time, not once at startup: the owner can switch modes while the component
+runs.
 
 **Which session.** A control goes to the session it relates to, because a
 control usually only makes sense in one specific conversation:
@@ -49,41 +52,70 @@ control usually only makes sense in one specific conversation:
   interrupting;
 - openmax's "unread DM" reminder goes to the session of that DM.
 
-Use `origin` only for a notice that genuinely belongs to no session. In single
-mode after migration the only target is `origin`.
+Use `origin` only for a notice that genuinely belongs to no session, and only
+on the host: the sandbox refuses controls for `origin`. A notice that belongs
+to no session is usually better as an ordinary message without a reply
+address (above), which works in both places. In single mode after migration
+the only target is `origin`.
 
 **Full group name.** Resolve the [full group name](./communication.md#full-group-names)
-before passing it to `--group`.
+before passing it to `--group`. The lookup uses `c4-db.js`, which is not
+mounted in the sandbox, and Core offers no sandbox equivalent yet. Until it
+does, when the lookup is unavailable use the component name as the namespace:
+that is right unless Core assigned the namespace a suffix, and a wrong name is
+refused with `CROSS_CHANNEL_FORBIDDEN`, never delivered elsewhere.
 
 **Acknowledgement deadline.** A targeted control that keeps the ack suffix must
 pass `--ack-deadline <seconds>`; otherwise Core rejects it with
 `ACK_DEADLINE_REQUIRED`. Use `--no-ack-suffix` only for clean slash commands.
+Keep the deadline at 3600 seconds or less: the sandbox accepts 1–3600.
+
+**Options that work in both places.** The sandbox `c4-control.js` accepts only
+`enqueue` with `--content`, `--group`, `--no-ack-suffix`, `--ack-deadline`,
+`--priority` (ignored there: always 3) and `--json`. Use only these, and the
+same call runs on the host and in the sandbox. A sandboxed component also needs
+the owner to grant `control.allowActions: ["enqueue"]` in its profile; see
+[sandbox.md](./sandbox.md#c4-inside-the-sandbox).
 
 **Delivery is not guaranteed.** Controls are delivered only to a running
 session. A control for a session that is not running stays pending until that
 session next starts, and that start marks it `timeout` without delivering it.
-Do not assume a control arrived; if the outcome matters, read it with
-`c4-control.js get --id <id>`, or send an ordinary message instead.
+Do not assume a control arrived. If the outcome matters, send an ordinary
+message instead; `c4-control.js get --id <id>` exists only on the host.
 
 ```javascript
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { getC4ReceivePath } from './lib/c4.js';
 
-const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
-const config = JSON.parse(fs.readFileSync(path.join(zylosDir, '.zylos/config.json'), 'utf8'));
+const zylosDir = process.env.ZYLOS_DIR || path.join(os.homedir(), 'zylos');
+
+// Same rule as Core: a target is optional only when the config is readable
+// and has no session_mode.
+function controlNeedsGroup() {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(zylosDir, '.zylos/config.json'), 'utf8'));
+    return Object.hasOwn(config, 'session_mode');
+  } catch {
+    return true;
+  }
+}
+
 const args = [path.join(path.dirname(getC4ReceivePath()), 'c4-control.js'), 'enqueue',
   '--content', '[My Component] New unread messages in this chat; check them.',
   '--ack-deadline', '600', '--json'];
-if (Object.hasOwn(config, 'session_mode')) args.push('--group', `my-component:${groupName}`);
+if (controlNeedsGroup()) args.push('--group', fullGroupName);
 execFile(process.execPath, args, (err, stdout, stderr) => { /* log rejections with their code */ });
 ```
 
 ## Acceptance
 
-- Every `c4-control.js enqueue` call passes `--group` whenever config has
-  `session_mode`, with the session the control relates to.
+- Every `c4-control.js enqueue` call passes `--group`, with the session the
+  control relates to, unless the config is readable and has no `session_mode`.
+- Controls use only the options the sandbox client accepts, with
+  `--ack-deadline` of at most 3600, and nothing depends on `c4-control.js get`.
 - On a multi-session test instance, each control appears in `control_queue`
   under the intended `session_group`, and no call fails with
   `CONTROL_TARGET_REQUIRED` or `ACK_DEADLINE_REQUIRED` in the component's logs.

@@ -11,6 +11,7 @@ Release Process section below.
 - **Node.js 20+** — Minimum runtime version
 - **Conventional commits** — `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`
 - **All config in `~/zylos/components/{{COMPONENT_NAME}}/config.json`** — never committed; code is disposable, data is permanent
+- **Paths from `ZYLOS_DIR`** — build every Zylos path from `process.env.ZYLOS_DIR` (fallback `~/zylos`), never from `HOME` alone: in the component sandbox `ZYLOS_DIR` is `/zylos` and `HOME` is an empty directory. See [Running in the Component Sandbox](https://github.com/zylos-ai/zylos-component-template/blob/main/references/sandbox.md)
 - **English for code** — Comments, commit messages, PR descriptions, documentation
 
 ## Release Process (hard gate)

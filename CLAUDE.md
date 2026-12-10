@@ -93,6 +93,7 @@ find . -type f -exec sed -i "s|{{COMPONENT_NAME}}|$NAME|g" {} \;
 Read the type-specific guide:
 - **Communication**: See [references/communication.md](./references/communication.md) — C4 bridge integration, message format, owner binding, group context. Also see [references/channel-standards.md](./references/channel-standards.md) — security pitfalls, coding standards, and pre-commit checklist
 - **Capability / Utility**: See [references/capability.md](./references/capability.md) — service pattern, CLI tool pattern
+- **All types**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
 
 ### Step 6: Update SKILL.md
 
@@ -410,7 +411,8 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] (HTTP) Every response carries `X-Robots-Tag: noindex, nofollow`; HTML (incl. error pages) has robots meta; `/robots.txt` disallows all — unless explicitly declared public-indexable
 - [ ] (HTTP) WebSocket/SSE endpoints authenticate every connection, keep secrets out of URLs, send heartbeats, clean up on disconnect; WebSocket handshakes check the browser origin explicitly (not `Origin` == `Host`) and reject before upgrading
 - [ ] PM2 can manage the service (`pm2 start ecosystem.config.cjs`)
-- [ ] Notices to the agent follow [references/agent-notifications.md](./references/agent-notifications.md): ordinary message if it should feed Memory Sync, otherwise a control; every `c4-control.js enqueue` passes `--group` (the session the control relates to) whenever config has `session_mode`
+- [ ] Notices to the agent follow [references/agent-notifications.md](./references/agent-notifications.md): ordinary message if it should feed Memory Sync, otherwise a control; every `c4-control.js enqueue` passes `--group` (the session the control relates to) unless config is readable and has no `session_mode`, and uses only options the sandbox client accepts
+- [ ] Runs unchanged in the component sandbox ([references/sandbox.md](./references/sandbox.md) "Acceptance"): no path built from `HOME` without `ZYLOS_DIR`; needed access declared in SKILL.md `sandbox:` or the README
 - [ ] (communication) scripts/send.js sends text and media
 - [ ] (communication) Messages forwarded to C4 via `formatMessage()` (channel-standards.md 11.6), `CHANNEL_TAG` set
 - [ ] (communication) `sessionGroupFromEndpoint` implemented with a mapping test; `scripts/session-group.js <endpoint>` prints the same group the receiver sends (see references/communication.md "Session Groups")
