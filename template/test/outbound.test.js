@@ -88,6 +88,7 @@ test('rejects malformed attachment entries and unknown packet versions', async t
     packet({ attachments: [{ ...file, kind: 'video' }] }),
     packet({ attachments: [{ ...file, path: 'relative.png' }] }),
     packet({ attachments: [{ ...file, name: '' }] }),
+    packet({ attachments: [{ ...file, name: '../escape.png' }] }),
     packet({ attachments: file }),
     packet({ version: 2 }),
     packet({ content: null }),

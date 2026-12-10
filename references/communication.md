@@ -364,18 +364,24 @@ only the body, which may be empty. In `sendWithAttachments`:
 - Send the body and all files as one platform message (for example the body
   as the caption). When `text` is empty, send only the files; never send an
   empty text message.
-- Upload from `path` right away. For a sandboxed component it is a staged copy
-  under `/zylos/data/.c4-outbound/` that Core removes after about an hour, so
-  never store the path for later. Show `name` (the original file name) to the
-  recipient.
-- `outbound.js` has already checked that every file exists and is readable, so
-  a bad path fails before anything is sent.
+- Upload from `path` right away. `path` is always absolute. For a sandboxed
+  component it is a staged copy under `/zylos/data/.c4-outbound/` that Core
+  removes after about an hour, so never store the path for later; for any
+  other component it is the checked host file with links resolved.
+- Show `name` to the recipient. It is the file name the agent gave and never
+  contains `/`; for a link it can differ from the file name in `path`.
+- `outbound.js` has already checked that every file is a readable regular
+  file, so a bad path fails before anything is sent.
 
 The C4 row for such a message stores the body followed by one
-`[ATTACHED: <host path>]` line per file, so `content` never equals the stored
-row. A component that checks the packet against its C4 row must use Core's
-`validateDeliveryPacket(packet, row)`, never compare `content` with the row
-directly. The BeforeSend hook sees only the body.
+`[ATTACHED: <host path as the agent gave it>]` line per file, so `content`
+never equals the stored row. A component that checks the packet against its
+C4 row must use Core's `validateDeliveryPacket(packet, row)`, never compare
+`content` with the row directly. That check only compares the packet with the
+row; it cannot prove what a non-staged `path` holds, so a component that
+restricts which files it may read or forward checks `path` against its own
+allowed locations before using it. The BeforeSend hook sees only the body,
+and its rewrite of the body must not start with `[MEDIA:`.
 
 In the component's own SKILL.md, tell the agent to send files per the
 comm-bridge rules. Do not show Core's send flag for files: an older Core

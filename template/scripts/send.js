@@ -44,8 +44,9 @@ async function sendMedia(endpoint, type, filePath) {
  * `text` may be '': send only the files, never an empty text message.
  * Each attachment is { kind: 'image' | 'file', path, name }; upload from `path`
  * now (a staged copy is removed after about an hour) and show `name` to the
- * recipient. If the platform cannot put everything in one message, send the
- * body as the caption of the first file.
+ * recipient: it is the file name the agent gave, which for a link can differ
+ * from the file name in `path`. If the platform cannot put everything in one
+ * message, send the body as the caption of the first file.
  */
 async function sendWithAttachments(endpoint, text, attachments) {
   // TODO: Implement native attachment sending logic

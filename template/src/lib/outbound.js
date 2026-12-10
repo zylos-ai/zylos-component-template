@@ -12,9 +12,11 @@
  *   {version:1, c4_id, channel, endpoint_id, session_group, content}
  *   plus `attachments: [{kind, path, name}]` (1-10 entries) when the component
  *   declares `c4_capabilities.attachments: true` and the agent sent files.
- *   `content` is then the body alone and may be empty. A sandboxed component
- *   gets a staged copy that Core removes after about an hour: upload it now and
- *   never keep the path for later.
+ *   `content` is then the body alone and may be empty. `path` is absolute: a
+ *   sandboxed component gets a staged copy that Core removes after about an
+ *   hour (upload it now, never keep the path for later), any other component
+ *   the checked host file with links resolved. `name` is the file name the
+ *   agent gave, without `/`; for a link it can differ from the name in `path`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +57,7 @@ function parseAttachments(list) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) fail(`${where} must be an object`);
     if (!ATTACHMENT_KINDS.includes(item.kind)) fail(`${where}.kind must be one of ${ATTACHMENT_KINDS.join(', ')}`);
     if (!isString(item.path) || !path.isAbsolute(item.path)) fail(`${where}.path must be an absolute path`);
-    if (!isString(item.name) || item.name === '') fail(`${where}.name must be a non-empty string`);
+    if (!isString(item.name) || item.name === '' || item.name.includes('/')) fail(`${where}.name must be a non-empty file name without /`);
     return { kind: item.kind, path: item.path, name: item.name };
   });
 }
