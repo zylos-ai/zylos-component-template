@@ -9,7 +9,7 @@
  *   node scripts/send.js <endpoint_id> "[MEDIA:image]/path/to/image.png"
  *
  * Input parsing lives in src/lib/outbound.js (copy it unchanged). Implement
- * only the platform functions below.
+ * only the platform functions and the attachment policy below.
  *
  * Exit codes:
  *   0 - Success
@@ -53,8 +53,21 @@ async function sendWithAttachments(endpoint, text, attachments) {
   throw new Error('sendWithAttachments not implemented');
 }
 
+/**
+ * Attachment policy: return true only for a file this component may read and
+ * upload. outbound.js asks it for every attachment before touching any file;
+ * anything but `true` rejects the whole send. Core does not prove what a
+ * non-staged `path` holds, so decide here. A sandboxed component, which only
+ * receives Core's staged copies, can use the helper from outbound.js:
+ *   const allowAttachment = withinDirectories(['/zylos/data/.c4-outbound']);
+ */
+function allowAttachment(attachment) {
+  // TODO: Allow only the locations this component may read (denied by default)
+  return false;
+}
+
 process.exit(await runSend({
   argv: process.argv.slice(2),
   readStdin: readProcessStdin,
-  platform: { sendText, sendMedia, sendWithAttachments },
+  platform: { sendText, sendMedia, sendWithAttachments, allowAttachment },
 }));

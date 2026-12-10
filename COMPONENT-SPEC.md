@@ -591,7 +591,9 @@ inside `c4:`), files the agent sends arrive in the same packet as
 `attachments: [{ "kind": "image" | "file", "path": "<abs path>", "name": "<file name the agent gave>" }]`
 (1-10 entries) and `content` is the body alone, possibly empty. Core's
 [content protocol](https://github.com/zylos-ai/zylos-core/blob/main/docs/c4-content-protocol.md#post-storage-stdin-delivery)
-is authoritative. `src/lib/outbound.js` parses both inputs; see
+is authoritative. `src/lib/outbound.js` parses both inputs and rejects any
+attachment that the component's `allowAttachment` policy in `send.js` does not
+explicitly allow (denied by default); see
 [references/communication.md](./references/communication.md#message-sending-scriptssendjs).
 
 ### 7.2 Message Format

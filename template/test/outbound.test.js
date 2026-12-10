@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { MAX_ATTACHMENTS, runSend } from '../src/lib/outbound.js';
+import { MAX_ATTACHMENTS, runSend, withinDirectories } from '../src/lib/outbound.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -24,17 +24,17 @@ function packet(fields = {}) {
     session_group: 'example:chat-1', content: 'Here it is', ...fields });
 }
 
-/** Run the real entry point with a platform that records every call. */
-async function run({ argv = [], stdin }) {
+/**
+ * Run the real entry point with a platform that records every call.
+ * `allow` is the attachment policy (allow all by default; null for none).
+ */
+async function run({ argv = [], stdin, allow = () => true }) {
   const calls = [];
   const record = name => async (...args) => { calls.push([name, ...args]); };
+  const platform = { sendText: record('sendText'), sendMedia: record('sendMedia'), sendWithAttachments: record('sendWithAttachments') };
+  if (allow) platform.allowAttachment = allow;
   let errors = '';
-  const code = await runSend({
-    argv,
-    readStdin: () => stdin,
-    platform: { sendText: record('sendText'), sendMedia: record('sendMedia'), sendWithAttachments: record('sendWithAttachments') },
-    stderr: { write: text => { errors += text; } },
-  });
+  const code = await runSend({ argv, readStdin: () => stdin, platform, stderr: { write: text => { errors += text; } } });
   return { code, calls, errors };
 }
 
@@ -82,6 +82,52 @@ test('a missing or unreadable file fails before anything is sent', async t => {
   assert.deepEqual(unreadable.calls, []);
 });
 
+test('attachments are denied without a policy or without an explicit true, before any file check', async t => {
+  const [file] = tempFiles(t, 1);
+  const missing = { ...file, path: `${file.path}.gone` };
+  for (const allow of [null, () => 'yes', async () => 1]) {
+    const result = await run({ stdin: packet({ attachments: [missing] }), allow });
+    assert.equal(result.code, 1);
+    assert.deepEqual(result.calls, []);
+    assert.doesNotMatch(result.errors, /cannot be read/);
+    assert.match(result.errors, /denied|not allowed/);
+  }
+});
+
+test('the policy sees every attachment and one denial stops the send before any file check', async t => {
+  const files = tempFiles(t, 2);
+  const asked = [];
+  const missingAllowed = { ...files[0], path: `${files[0].path}.gone` };
+  const result = await run({
+    stdin: packet({ attachments: [missingAllowed, files[1]] }),
+    allow: async attachment => { asked.push(attachment); return attachment !== asked[1]; },
+  });
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.calls, []);
+  assert.deepEqual(asked, [missingAllowed, files[1]]);
+  assert.match(result.errors, new RegExp(`${files[1].path} is not allowed`));
+});
+
+test('withinDirectories allows only real files inside the given directories', t => {
+  const [inside] = tempFiles(t, 1);
+  const allowedDir = path.dirname(inside.path);
+  const [outside] = tempFiles(t, 1);
+  const sibling = `${allowedDir}x`;
+  fs.mkdirSync(sibling);
+  t.after(() => fs.rmSync(sibling, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(sibling, 'f.png'), 'x');
+  const escape = path.join(allowedDir, 'escape.png');
+  fs.symlinkSync(outside.path, escape);
+
+  const allow = withinDirectories([allowedDir]);
+  assert.equal(allow(inside), true);
+  assert.equal(allow({ path: outside.path }), false);
+  assert.equal(allow({ path: escape }), false);
+  assert.equal(allow({ path: path.join(sibling, 'f.png') }), false);
+  assert.equal(allow({ path: `${inside.path}.gone` }), false);
+  assert.equal(withinDirectories([`${allowedDir}-missing`])(inside), false);
+});
+
 test('rejects malformed attachment entries and unknown packet versions', async t => {
   const [file] = tempFiles(t, 1);
   for (const stdin of [
@@ -117,10 +163,20 @@ test('send.js reads the packet from stdin when given no arguments', () => {
   assert.match(result.stderr, /Unsupported delivery packet version/);
 });
 
+test('the send.js stub denies attachments until the component sets a policy', t => {
+  const files = tempFiles(t, 1);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/send.js')],
+    { input: packet({ attachments: files }), encoding: 'utf8', timeout: 10_000 });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /is not allowed by this component/);
+});
+
 test('SKILL.md declares stdin delivery and attachments at the top level and never shows --attach', () => {
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/)[1];
   assert.match(frontmatter, /^c4:\n {2}delivery: stdin$/m);
   assert.match(frontmatter, /^c4_capabilities:\n {2}attachments: true$/m);
   assert.doesNotMatch(skill, /--attach/);
+  const visible = skill.replace(/<!--[\s\S]*?-->/g, '');
+  assert.match(visible, /^## Sending Files$/m);
 });

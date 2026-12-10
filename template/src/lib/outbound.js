@@ -62,6 +62,35 @@ function parseAttachments(list) {
   });
 }
 
+/**
+ * Ask the component's policy about every attachment before any file is touched.
+ * Deny by default: no policy, or any answer other than `true`, rejects the send.
+ * Core's `validateDeliveryPacket` only ties a packet to its C4 row; it cannot
+ * prove what a non-staged `path` holds, so the component decides what it reads.
+ */
+export async function authorizeAttachments(attachments, allowAttachment) {
+  if (typeof allowAttachment !== 'function') fail('Attachments are denied: the component defines no allowAttachment policy');
+  for (const attachment of attachments) {
+    if (await allowAttachment(attachment) !== true) fail(`Attachment ${attachment.path} is not allowed by this component`);
+  }
+}
+
+/**
+ * Policy helper: allow a file only if its real path (links resolved) lies inside
+ * one of `directories`. A path that cannot be resolved is denied.
+ */
+export function withinDirectories(directories) {
+  return ({ path: file }) => {
+    let real;
+    try { real = fs.realpathSync(file); } catch { return false; }
+    return directories.some(dir => {
+      let root;
+      try { root = fs.realpathSync(dir); } catch { return false; }
+      return real.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+    });
+  };
+}
+
 /** Check every file before anything is sent, so a bad path never leaves a half-delivered message. */
 export function checkAttachmentFiles(attachments) {
   for (const { path: file } of attachments) {
@@ -88,13 +117,15 @@ export function readOutbound(argv, readStdin) {
 
 /**
  * Send one request through the platform functions:
- * - attachments: `sendWithAttachments(endpoint, text, attachments)` once, as one
- *   native message; `text` may be '' and no separate text message is sent.
+ * - attachments: `allowAttachment(attachment)` for each file first (see
+ *   authorizeAttachments), then `sendWithAttachments(endpoint, text, attachments)`
+ *   once, as one native message; `text` may be '' and no separate text message is sent.
  * - a single `[MEDIA:<kind>]<path>` line: `sendMedia(endpoint, kind, path)`.
  * - otherwise: `sendText(endpoint, text)`.
  */
 export async function deliver({ endpoint, text, attachments }, platform) {
   if (attachments.length > 0) {
+    await authorizeAttachments(attachments, platform.allowAttachment);
     checkAttachmentFiles(attachments);
     return platform.sendWithAttachments(endpoint, text, attachments);
   }

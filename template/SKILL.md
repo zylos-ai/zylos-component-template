@@ -81,13 +81,14 @@ dependencies: []
 
 Run `node ~/zylos/.claude/skills/{{COMPONENT_NAME}}/scripts/<script>.js --help` for all options.
 
-<!-- Communication components: document your own partitioning (delete for other types).
-     The rows below are only an example.
-
+<!-- Communication components only (delete for other types). -->
 ## Sending Files
 
 Send images and files per the comm-bridge rules; they arrive as native
 attachments together with the message text.
+
+<!-- Communication components: document your own partitioning (delete for other types).
+     The rows below are only an example.
 
 ## Session Groups (multi-session Core)
 

@@ -339,13 +339,15 @@ Core runs `scripts/send.js` once per outbound message. With the template's
 `c4.delivery: stdin` it passes no arguments and a JSON packet on stdin; older
 Core passes `<endpoint_id> <message>` as arguments. `src/lib/outbound.js`
 reads both, checks the packet and calls one of three platform functions in
-`send.js`. Copy `outbound.js` unchanged and implement only these:
+`send.js`. Copy `outbound.js` unchanged and implement only these and the
+attachment policy:
 
 | Function | Called for |
 |---|---|
 | `sendText(endpoint, text)` | Plain text |
 | `sendMedia(endpoint, kind, path)` | A single `[MEDIA:<kind>]<path>` line (legacy form) |
 | `sendWithAttachments(endpoint, text, attachments)` | A body with 1-10 files, as one native message |
+| `allowAttachment(attachment)` | Each attachment, before any file is touched: return `true` only for a file the component may read and upload |
 
 **Attachments.** The template declares, at the top level of the SKILL.md
 frontmatter and never inside `c4:` (older Core rejects unknown keys there):
@@ -359,7 +361,26 @@ c4_capabilities:
 
 Files the agent sends then arrive in the packet as
 `attachments: [{ kind: 'image' | 'file', path, name }]`, and `content` holds
-only the body, which may be empty. In `sendWithAttachments`:
+only the body, which may be empty.
+
+**Attachment policy (deny by default).** Before it checks or uploads any file,
+`outbound.js` calls `allowAttachment(attachment)` for every attachment. If the
+function is missing or returns anything but `true` for any file, the send
+fails and nothing is checked or sent. The template's stub returns `false`;
+replace it with the locations your component may read. A sandboxed component
+only receives Core's staged copies, so it can use the helper from
+`outbound.js`, which resolves links before comparing:
+
+```javascript
+import { withinDirectories } from '../src/lib/outbound.js';
+const allowAttachment = withinDirectories(['/zylos/data/.c4-outbound']);
+```
+
+A component without a sandbox receives host paths and must list the
+directories it accepts. Core checks the files before delivery, but the
+component cannot rely on that: anyone who can run `send.js` can pass any path.
+
+In `sendWithAttachments`:
 
 - Send the body and all files as one platform message (for example the body
   as the caption). When `text` is empty, send only the files; never send an
@@ -370,17 +391,16 @@ only the body, which may be empty. In `sendWithAttachments`:
   other component it is the checked host file with links resolved.
 - Show `name` to the recipient. It is the file name the agent gave and never
   contains `/`; for a link it can differ from the file name in `path`.
-- `outbound.js` has already checked that every file is a readable regular
-  file, so a bad path fails before anything is sent.
+- `outbound.js` has already checked the policy and that every file is a
+  readable regular file, so a bad path fails before anything is sent.
 
 The C4 row for such a message stores the body followed by one
 `[ATTACHED: <host path as the agent gave it>]` line per file, so `content`
 never equals the stored row. A component that checks the packet against its
 C4 row must use Core's `validateDeliveryPacket(packet, row)`, never compare
 `content` with the row directly. That check only compares the packet with the
-row; it cannot prove what a non-staged `path` holds, so a component that
-restricts which files it may read or forward checks `path` against its own
-allowed locations before using it. The BeforeSend hook sees only the body,
+row; it cannot prove what a non-staged `path` holds, which is why the
+attachment policy above is required. The BeforeSend hook sees only the body,
 and its rewrite of the body must not start with `[MEDIA:`.
 
 In the component's own SKILL.md, tell the agent to send files per the
