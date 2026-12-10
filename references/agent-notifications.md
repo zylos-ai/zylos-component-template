@@ -59,11 +59,11 @@ address (above), which works in both places. In single mode after migration
 the only target is `origin`.
 
 **Full group name.** Resolve the [full group name](./communication.md#full-group-names)
-before passing it to `--group`. The lookup uses `c4-db.js`, which is not
-mounted in the sandbox, and Core offers no sandbox equivalent yet. Until it
-does, when the lookup is unavailable use the component name as the namespace:
-that is right unless Core assigned the namespace a suffix, and a wrong name is
-refused with `CROSS_CHANNEL_FORBIDDEN`, never delivered elsewhere.
+before passing it to `--group`: run `c4-db.js namespace ensure <component>`
+once, then `c4-db.js session-group <component> --session-group <local group>`.
+Do not use `namespace get`, and do not build the name from the component name:
+Core may assign a different namespace. The same commands work on the host and
+in the [sandbox](./sandbox.md#c4-inside-the-sandbox) (Core 1.1.0 and later).
 
 **Acknowledgement deadline.** A targeted control that keeps the ack suffix must
 pass `--ack-deadline <seconds>`; otherwise Core rejects it with

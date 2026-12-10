@@ -130,26 +130,35 @@ Core runs each group as its own agent conversation.
 ### Full group names
 
 A conversation's full group name is `<namespace>:<local-group>`. The
-component's overall group is the namespace alone. Core assigns the namespace.
-It usually matches the component name, but a collision can add a suffix such
-as `-2`. Use Core's lookup so the component works with its assigned namespace.
+component's overall group is the namespace alone. Core assigns the namespace
+and may change the name when it does (lower case, invalid characters replaced,
+a `c-` prefix when it does not start with a letter, at most 32 characters,
+`-2`, `-3`, ... on a clash), so never assume it equals the component name. A
+binding never changes once assigned. Use Core's lookup.
 
-Run `namespace ensure` with the installed component name before looking up
-the full group name. It returns the existing binding or allocates one on first
-use, even before the component sends or receives a message. An uninstalled
-component returns an error. Use the returned `namespace` field for the
-component's overall group.
+Run `namespace ensure` with the installed component name once, before the
+first `session-group` lookup. It returns the existing binding or assigns one if
+missing, the same way Core does on the component's first inbound message. Do
+not use `namespace get`: a newly installed component has no namespace until it
+first receives or sends a message, so `get` prints `null` and `session-group`
+fails with `SESSION_GROUP_NOT_FOUND` until then. An uninstalled component
+returns an error. Use the returned `namespace` field for the component's
+overall group.
 
 ```sh
-node ~/zylos/.claude/skills/comm-bridge/scripts/c4-db.js namespace ensure "$component"
+node "${ZYLOS_DIR:-$HOME/zylos}/.claude/skills/comm-bridge/scripts/c4-db.js" namespace ensure "$component"
 ```
 
 After that succeeds, pass the local group from the receiver's mapping to
 `session-group`. It prints the full group name.
 
 ```sh
-node ~/zylos/.claude/skills/comm-bridge/scripts/c4-db.js session-group "$component" --session-group "$local_group"
+node "${ZYLOS_DIR:-$HOME/zylos}/.claude/skills/comm-bridge/scripts/c4-db.js" session-group "$component" --session-group "$local_group"
 ```
+
+Both commands work the same in the [component sandbox](./sandbox.md#c4-inside-the-sandbox)
+(Core 1.1.0 and later). The result does not change, so look it up once and keep
+it.
 
 Pass the full name to `c4-control --group`, `zylos group start --group`, and
 other Core commands that target a group, such as `c4-send internal`. Pass only

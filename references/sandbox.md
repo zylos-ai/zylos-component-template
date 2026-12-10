@@ -8,16 +8,17 @@ choice, so write one component that runs unchanged on the host and in the
 sandbox.
 
 Source of truth: zylos-core `cli/lib/sandbox/` (`mounts.js`, `runner.js`,
-`profile.js`, `c4-host-routes.js`) and `skills/comm-bridge/references/c4-control.md`
-("In a Component Sandbox"). Where this page and Core differ, Core wins.
+`profile.js`, `c4-host-routes.js`) and the "In a Component Sandbox" sections
+of `skills/comm-bridge/references/c4-control.md` and `c4-db.md`. Where this
+page and Core differ, Core wins.
 
 ## Rules
 
 1. Build every Zylos path from `ZYLOS_DIR`, never from `HOME` or `os.homedir()`.
 2. Read and write only your own code and data directories; nothing else under
    `~/zylos` is there.
-3. Talk to Core only through the mounted `c4-receive.js`, `c4-send.js` and
-   `c4-control.js`. Never open `c4.db` or a host port directly.
+3. Talk to Core only through the mounted `c4-receive.js`, `c4-send.js`,
+   `c4-control.js` and `c4-db.js`. Never open `c4.db` or a host port directly.
 4. Do not try to detect the sandbox. Write behavior that is correct in both
    places (see [Do not detect the sandbox](#do-not-detect-the-sandbox)).
 5. Declare the access you need in `SKILL.md` (`sandbox:`); the owner grants it.
@@ -28,7 +29,7 @@ Source of truth: zylos-core `cli/lib/sandbox/` (`mounts.js`, `runner.js`,
 |---|---|---|
 | `/zylos/component` (also `/zylos/.claude/skills/<name>`) | Your installed code | read-only |
 | `/zylos/data` (also `/zylos/components/<name>`) | Your data directory, `~/zylos/components/<name>` on the host | read-write |
-| `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox C4 clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-receive-options.json`) | read-only |
+| `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox C4 clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-receive-options.json`) | read-only |
 | `/home/component` (`HOME`) | Empty tmpfs, lost when the process exits; kept across runs only if the owner turns on `persistentHome` | read-write |
 | `/tmp` | Fresh tmpfs | read-write |
 | `/usr`, `/bin`, `/lib*`, `/etc/ssl/certs` | System files | read-only |
@@ -133,22 +134,22 @@ these limits:
 |---|---|---|
 | `c4-receive.js` | Your own channel (`--channel <name>`, or no channel with `--no-reply`); `--endpoint`, `--content`, `--priority`, `--no-reply`, `--require-idle`, `--json` | Another channel or `--core-source`: `CROSS_CHANNEL_FORBIDDEN`. `--session-group` is dropped: Core asks your `scripts/session-group.js` for the endpoint's group, so it must match what the receiver would pass |
 | `c4-send.js` | Your own channel, if the profile's `messaging.outboundChannels` includes it (the default) | Any other channel: `CROSS_CHANNEL_FORBIDDEN` |
+| `c4-db.js` | `namespace get\|ensure <own component>` and `session-group <own component> [--session-group <local group>]`, with `--json`. No profile permission needed. Output and exit codes are the host's. Lookups count against the component's host requests (8 running, 16 queued; more fail with `SANDBOX_RPC_LIMIT`) | Another component: `CROSS_CHANNEL_FORBIDDEN`. `namespace register` and every other command: `INVALID_ARGS` before any request. The database file is not mounted |
 | `c4-control.js` | `enqueue --content <text> --group <own group>` with `--no-ack-suffix` or `--ack-deadline <1-3600>`, and `--json`. Needs the owner's grant: profile `control.allowActions` contains `enqueue` (empty by default) | `get`, `ack`, `expire` and the host-only options: `INVALID_ARGS` before any request. `--priority` is accepted and ignored (always 3). A group that is not yours: `CROSS_CHANNEL_FORBIDDEN` |
 
 "Own group" for a control means: a full group name in your component's
 namespace, not `origin`, that already has a session record, and that is not
 currently hosted by another group. A conversation whose session has never been
 created cannot receive a sandbox control yet; send an ordinary message
-instead. The full-group-name lookup in
-[communication.md](./communication.md#full-group-names) uses `c4-db.js`, which
-is not mounted in the sandbox; see
-[agent-notifications.md](./agent-notifications.md#controls-must-name-their-target-session)
-for what to do until Core offers a sandbox lookup.
+instead. Get the full group name with the lookup in
+[communication.md](./communication.md#full-group-names); it runs unchanged in
+the sandbox. The result does not change, so look it up once and keep it.
 
 When the host refuses a request, the client exits 1. Without `--json` it
 prints `Sandbox host request failed (<status> <code>)` (or
-`Error [<code>]: ...` from `c4-control.js`); `c4-receive.js --json` and
-`c4-control.js --json` print `{"ok":false,"error":{"code":...}}`. Log the code.
+`Error [<code>]: ...` from `c4-control.js` and `c4-db.js`); with `--json`,
+`c4-receive.js`, `c4-control.js` and `c4-db.js` print
+`{"ok":false,"error":{"code":...}}`. Log the code.
 
 | Code | Meaning | What to do |
 |---|---|---|
