@@ -588,12 +588,12 @@ node scripts/send.js <endpoint_id> "<message>"
 
 With `c4_capabilities.attachments: true` (top level of the frontmatter, not
 inside `c4:`), files the agent sends arrive in the same packet as
-`attachments: [{ "kind": "image" | "file", "path": "<abs path>", "name": "<file name the agent gave>" }]`
+`attachments: [{ "kind": "image" | "file", "path": "<normalized abs path>", "name": "<file name the agent gave>" }]`
 (1-10 entries) and `content` is the body alone, possibly empty. Core's
 [content protocol](https://github.com/zylos-ai/zylos-core/blob/main/docs/c4-content-protocol.md#post-storage-stdin-delivery)
-is authoritative. `src/lib/outbound.js` parses both inputs and rejects any
-attachment that the component's `allowAttachment` policy in `send.js` does not
-explicitly allow (denied by default); see
+is authoritative. `src/lib/outbound.js` parses both inputs and checks every
+file; a component that publishes or registers files must also pass an
+`allowAttachment` location check from `send.js`; see
 [references/communication.md](./references/communication.md#message-sending-scriptssendjs).
 
 ### 7.2 Message Format

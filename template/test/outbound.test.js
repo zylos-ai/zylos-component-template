@@ -82,15 +82,26 @@ test('a missing or unreadable file fails before anything is sent', async t => {
   assert.deepEqual(unreadable.calls, []);
 });
 
-test('attachments are denied without a policy or without an explicit true, before any file check', async t => {
+test('without allowAttachment every attachment is allowed and the file check still runs', async t => {
+  const files = tempFiles(t, 2);
+  const allowed = await run({ stdin: packet({ attachments: files }), allow: null });
+  assert.equal(allowed.code, 0);
+  assert.deepEqual(allowed.calls, [['sendWithAttachments', 'chat-1', 'Here it is', files]]);
+  const missing = await run({ stdin: packet({ attachments: [{ ...files[0], path: `${files[0].path}.gone` }] }), allow: null });
+  assert.equal(missing.code, 1);
+  assert.deepEqual(missing.calls, []);
+  assert.match(missing.errors, /cannot be read/);
+});
+
+test('a provided policy must answer exactly true, and is asked before any file check', async t => {
   const [file] = tempFiles(t, 1);
   const missing = { ...file, path: `${file.path}.gone` };
-  for (const allow of [null, () => 'yes', async () => 1]) {
+  for (const allow of [() => 'yes', async () => 1, () => false, 'not a function']) {
     const result = await run({ stdin: packet({ attachments: [missing] }), allow });
     assert.equal(result.code, 1);
     assert.deepEqual(result.calls, []);
     assert.doesNotMatch(result.errors, /cannot be read/);
-    assert.match(result.errors, /denied|not allowed/);
+    assert.match(result.errors, /not allowed|must be a function/);
   }
 });
 
@@ -133,17 +144,33 @@ test('rejects malformed attachment entries and unknown packet versions', async t
   for (const stdin of [
     packet({ attachments: [{ ...file, kind: 'video' }] }),
     packet({ attachments: [{ ...file, path: 'relative.png' }] }),
+    ...['//x.png', '/tmp//x.png', '/tmp/./x.png', '/tmp/../x.png', '/tmp/x.png/', '/'].map(p => packet({ attachments: [{ ...file, path: p }] })),
     packet({ attachments: [{ ...file, name: '' }] }),
     packet({ attachments: [{ ...file, name: '../escape.png' }] }),
+    ...[`/zylos/data/.c4-outbound/${'A'.repeat(32)}/a.png`, `/zylos/data/.c4-outbound/${'a'.repeat(31)}/a.png`,
+      `/zylos/data/.c4-outbound/${'a'.repeat(32)}/b.png`, `/zylos/data/.c4-outbound/${'a'.repeat(32)}/x/a.png`,
+      '/zylos/data/.c4-outbound/a.png', '/zylos/data/.c4-outbound'].map(p => packet({ attachments: [{ ...file, path: p, name: 'a.png' }] })),
     packet({ attachments: file }),
     packet({ version: 2 }),
     packet({ content: null }),
     'not json',
   ]) {
-    const result = await run({ stdin });
+    // The packet check must reject it: the policy is never asked and no file is checked.
+    let asked = false;
+    const result = await run({ stdin, allow: () => { asked = true; return true; } });
     assert.equal(result.code, 1, stdin);
     assert.deepEqual(result.calls, []);
+    assert.equal(asked, false, stdin);
+    assert.doesNotMatch(result.errors, /cannot be read/, stdin);
   }
+});
+
+test('a staged copy path of the exact shape passes the packet check', async () => {
+  const staged = { kind: 'file', path: `/zylos/data/.c4-outbound/${'0f'.repeat(16)}/report.pdf`, name: 'report.pdf' };
+  const asked = [];
+  const result = await run({ stdin: packet({ attachments: [staged] }), allow: attachment => { asked.push(attachment); return false; } });
+  assert.deepEqual(asked, [staged]);
+  assert.match(result.errors, /is not allowed/);
 });
 
 test('a packet without attachments behaves like argv input', async () => {
@@ -163,12 +190,12 @@ test('send.js reads the packet from stdin when given no arguments', () => {
   assert.match(result.stderr, /Unsupported delivery packet version/);
 });
 
-test('the send.js stub denies attachments until the component sets a policy', t => {
+test('the send.js stub sets no location check: attachments reach sendWithAttachments', t => {
   const files = tempFiles(t, 1);
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/send.js')],
     { input: packet({ attachments: files }), encoding: 'utf8', timeout: 10_000 });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /is not allowed by this component/);
+  assert.match(result.stderr, /sendWithAttachments not implemented/);
 });
 
 test('SKILL.md declares stdin delivery and attachments at the top level and never shows --attach', () => {

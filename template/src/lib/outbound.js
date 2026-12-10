@@ -12,7 +12,8 @@
  *   {version:1, c4_id, channel, endpoint_id, session_group, content}
  *   plus `attachments: [{kind, path, name}]` (1-10 entries) when the component
  *   declares `c4_capabilities.attachments: true` and the agent sent files.
- *   `content` is then the body alone and may be empty. `path` is absolute: a
+ *   `content` is then the body alone and may be empty. `path` is a normalized
+ *   absolute path (no empty, `.` or `..` segment): a
  *   sandboxed component gets a staged copy that Core removes after about an
  *   hour (upload it now, never keep the path for later), any other component
  *   the checked host file with links resolved. `name` is the file name the
@@ -32,6 +33,12 @@ export class OutboundError extends Error {}
 const USAGE = 'Usage: send.js <endpoint_id> <message>  (or no arguments and a delivery packet on stdin)';
 const fail = message => { throw new OutboundError(message); };
 const isString = value => typeof value === 'string';
+// Absolute with no empty, `.` or `..` segment, as Core guarantees, so a directory prefix test cannot be sidestepped.
+const isNormalAbsolute = value => value.startsWith('/') && value.slice(1).split('/').every(part => part && part !== '.' && part !== '..');
+// Inside Core's staging directory only the exact copy shape `<32 lowercase hex>/<name>` is valid.
+const STAGING_DIR = '/zylos/data/.c4-outbound/';
+const STAGED_COPY = /^\/zylos\/data\/\.c4-outbound\/[0-9a-f]{32}\/([^/]+)$/;
+const fitsStaging = (file, name) => !`${file}/`.startsWith(STAGING_DIR) || STAGED_COPY.exec(file)?.[1] === name;
 
 /** Read and check the stdin packet. Returns { endpoint, text, attachments }. */
 export function parsePacket(raw) {
@@ -56,20 +63,24 @@ function parseAttachments(list) {
     const where = `attachments[${index}]`;
     if (!item || typeof item !== 'object' || Array.isArray(item)) fail(`${where} must be an object`);
     if (!ATTACHMENT_KINDS.includes(item.kind)) fail(`${where}.kind must be one of ${ATTACHMENT_KINDS.join(', ')}`);
-    if (!isString(item.path) || !path.isAbsolute(item.path)) fail(`${where}.path must be an absolute path`);
+    if (!isString(item.path) || !isNormalAbsolute(item.path)) fail(`${where}.path must be a normalized absolute path`);
     if (!isString(item.name) || item.name === '' || item.name.includes('/')) fail(`${where}.name must be a non-empty file name without /`);
+    if (!fitsStaging(item.path, item.name)) fail(`${where}.path inside ${STAGING_DIR} must be <32 lowercase hex>/${item.name}`);
     return { kind: item.kind, path: item.path, name: item.name };
   });
 }
 
 /**
- * Ask the component's policy about every attachment before any file is touched.
- * Deny by default: no policy, or any answer other than `true`, rejects the send.
- * Core's `validateDeliveryPacket` only ties a packet to its C4 row; it cannot
- * prove what a non-staged `path` holds, so the component decides what it reads.
+ * Optional location check. A component that only uploads files to its platform
+ * leaves `allowAttachment` out, and every attachment is allowed (the file check
+ * still runs). A component that publishes or registers files must provide it:
+ * Core cannot prove what a non-staged `path` holds. When it is provided, it is
+ * asked about every attachment before any file is touched, and any answer other
+ * than `true` rejects the whole send.
  */
 export async function authorizeAttachments(attachments, allowAttachment) {
-  if (typeof allowAttachment !== 'function') fail('Attachments are denied: the component defines no allowAttachment policy');
+  if (allowAttachment === undefined) return;
+  if (typeof allowAttachment !== 'function') fail('allowAttachment must be a function');
   for (const attachment of attachments) {
     if (await allowAttachment(attachment) !== true) fail(`Attachment ${attachment.path} is not allowed by this component`);
   }
@@ -117,8 +128,8 @@ export function readOutbound(argv, readStdin) {
 
 /**
  * Send one request through the platform functions:
- * - attachments: `allowAttachment(attachment)` for each file first (see
- *   authorizeAttachments), then `sendWithAttachments(endpoint, text, attachments)`
+ * - attachments: the optional `allowAttachment(attachment)` for each file first
+ *   (see authorizeAttachments), then the file check, then `sendWithAttachments(endpoint, text, attachments)`
  *   once, as one native message; `text` may be '' and no separate text message is sent.
  * - a single `[MEDIA:<kind>]<path>` line: `sendMedia(endpoint, kind, path)`.
  * - otherwise: `sendText(endpoint, text)`.

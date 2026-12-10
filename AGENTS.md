@@ -415,7 +415,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] PM2 can manage the service (`pm2 start ecosystem.config.cjs`)
 - [ ] Notices to the agent follow [references/agent-notifications.md](./references/agent-notifications.md): ordinary message if it should feed Memory Sync, otherwise a control; every `c4-control.js enqueue` passes `--group` (the session the control relates to) unless config is readable and has no `session_mode`, and uses only options the sandbox client accepts
 - [ ] Runs unchanged in the component sandbox ([references/sandbox.md](./references/sandbox.md) "Acceptance"): no path built from `HOME` without `ZYLOS_DIR`; needed access declared in SKILL.md `sandbox:` or the README
-- [ ] (communication) scripts/send.js sends text and media, sends a body with its files as one native message (`sendWithAttachments`), and `allowAttachment` allows only the locations the component may read (see references/communication.md "Message Sending")
+- [ ] (communication) scripts/send.js sends text and media, sends a body with its files as one native message (`sendWithAttachments`), and, if the component publishes or registers files, `allowAttachment` allows only its own locations (see references/communication.md "Message Sending")
 - [ ] (communication) Messages forwarded to C4 in correct format
 
 ## Reference Implementations
