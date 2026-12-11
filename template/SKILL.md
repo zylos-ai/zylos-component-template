@@ -44,6 +44,16 @@ lifecycle:
 #     - action: groups.read
 #       scope: own_channel
 
+# Communication components only (delete both blocks for other types):
+# Core delivers each outbound message to scripts/send.js as a JSON packet on
+# stdin, and files sent by the agent arrive in that packet as native
+# attachments. Keep c4_capabilities at the top level, never inside c4: (older
+# Core rejects unknown keys under c4: and ignores c4_capabilities).
+c4:
+  delivery: stdin
+c4_capabilities:
+  attachments: true
+
 upgrade:
   repo: zylos-ai/zylos-{{COMPONENT_NAME}}
   branch: main
@@ -70,6 +80,12 @@ dependencies: []
 ```
 
 Run `node ~/zylos/.claude/skills/{{COMPONENT_NAME}}/scripts/<script>.js --help` for all options.
+
+<!-- Communication components only (delete for other types). -->
+## Sending Files
+
+Send images and files per the comm-bridge rules; they arrive as native
+attachments together with the message text.
 
 <!-- Communication components: document your own partitioning (delete for other types).
      The rows below are only an example.

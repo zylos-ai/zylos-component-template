@@ -335,7 +335,95 @@ See `comm-bridge/references/c4-send.md` for the full specification.
 
 ## Message Sending (scripts/send.js)
 
-Implement `sendText()` and `sendMedia()` in the template:
+Core runs `scripts/send.js` once per outbound message. With the template's
+`c4.delivery: stdin` it passes no arguments and a JSON packet on stdin; older
+Core passes `<endpoint_id> <message>` as arguments. `src/lib/outbound.js`
+reads both, checks the packet and calls one of three platform functions in
+`send.js`. Copy `outbound.js` unchanged and implement only these (plus the
+optional attachment location check below, when it applies):
+
+| Function | Called for |
+|---|---|
+| `sendText(endpoint, text)` | Plain text |
+| `sendMedia(endpoint, kind, path)` | A single `[MEDIA:<kind>]<path>` line (legacy form) |
+| `sendWithAttachments(endpoint, text, attachments)` | A body with 1-10 files, as one native message |
+| `allowAttachment(attachment)` (optional) | Each attachment, before any file is touched: return `true` only for a file the component may read. Required for components that publish or register files |
+
+**Attachments.** The template declares, at the top level of the SKILL.md
+frontmatter and never inside `c4:` (older Core rejects unknown keys there):
+
+```yaml
+c4:
+  delivery: stdin
+c4_capabilities:
+  attachments: true
+```
+
+Files the agent sends then arrive in the packet as
+`attachments: [{ kind: 'image' | 'file', path, name }]`, and `content` holds
+only the body, which may be empty.
+
+**Attachment location check (optional).** A component that only uploads
+files to its platform does not add one: every attachment is allowed, and
+`outbound.js` still checks that each file is a readable regular file. A
+component that **publishes or registers** files (serves them from a URL, keeps
+them, hands them to another service) **must** add `allowAttachment(attachment)`
+to the `platform` object in `send.js` and allow only its own locations. Core
+checks the files before delivery, but cannot prove what a non-staged `path`
+holds. When `allowAttachment` is present, `outbound.js` asks it about every
+attachment before touching any file; any answer other than `true` rejects the
+whole send. The helper `withinDirectories` resolves links before comparing:
+
+```javascript
+import { withinDirectories } from '../src/lib/outbound.js';
+const allowAttachment = withinDirectories(['/zylos/data/.c4-outbound']);
+```
+
+In `sendWithAttachments`:
+
+- Send the body and all files as one platform message (for example the body
+  as the caption). When `text` is empty, send only the files; never send an
+  empty text message.
+- Upload from `path` right away. `path` is always a normalized absolute path
+  (no empty, `.` or `..` segment). For a sandboxed
+  component it is a staged copy under `/zylos/data/.c4-outbound/` that Core
+  removes after about an hour, so never store the path for later; for any
+  other component it is the checked host file with links resolved.
+- Show `name` to the recipient. It is the file name the agent gave and never
+  contains `/`; for a link it can differ from the file name in `path`.
+- `outbound.js` has already run the location check (if any) and checked
+  that every file is a readable regular file, so a bad path fails before
+  anything is sent.
+
+The C4 row for such a message stores the body followed by one
+`[ATTACHED: <host path as the agent gave it>]` line per file, so `content`
+never equals the stored row. Only a component that runs on the host can read
+the row by `c4_id`; it must then use Core's `validateDeliveryPacket(packet,
+row)`, never compare `content` with the row directly. A sandboxed component
+cannot read C4 rows (there is no row lookup and Core's schema module is not
+mounted): do not add one. It relies on the packet Core wrote to its stdin and
+may still use `c4_id` as a key. That check only compares the packet with the
+row; it cannot prove what a non-staged `path` holds, which is why components
+that publish or register files need the location check above. The BeforeSend hook sees only the body,
+and its rewrite of the body must not start with `[MEDIA:`.
+
+A structured message (a body that starts with `[C4-JSON]`) cannot carry
+files, on any channel. Core refuses such a send with `INVALID_ARGS`, checking
+the body both before and after the BeforeSend hook, for native and per-file
+delivery alike; nothing is recorded or sent. The reason is the row: the
+`[ATTACHED:]` lines after the JSON would make the structured row invalid. So
+a component never receives a `[C4-JSON]` body together with `attachments`,
+and a BeforeSend hook must not turn the body of a message with files into a
+structured message; the send would fail. Send files in a separate plain
+message instead.
+
+In the component's own SKILL.md, tell the agent to send files per the
+comm-bridge rules. Do not show Core's send flag for files: an older Core
+would send it as literal text. Components that do not declare the capability
+still receive files, as the body followed by one `[MEDIA:<kind>]<path>`
+message per file.
+
+Example `sendText()`:
 
 ```javascript
 async function sendText(endpoint, text) {
