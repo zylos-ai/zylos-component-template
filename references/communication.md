@@ -407,6 +407,16 @@ row; it cannot prove what a non-staged `path` holds, which is why components
 that publish or register files need the location check above. The BeforeSend hook sees only the body,
 and its rewrite of the body must not start with `[MEDIA:`.
 
+A structured message (a body that starts with `[C4-JSON]`) cannot carry
+files, on any channel. Core refuses such a send with `INVALID_ARGS`, checking
+the body both before and after the BeforeSend hook, for native and per-file
+delivery alike; nothing is recorded or sent. The reason is the row: the
+`[ATTACHED:]` lines after the JSON would make the structured row invalid. So
+a component never receives a `[C4-JSON]` body together with `attachments`,
+and a BeforeSend hook must not turn the body of a message with files into a
+structured message; the send would fail. Send files in a separate plain
+message instead.
+
 In the component's own SKILL.md, tell the agent to send files per the
 comm-bridge rules. Do not show Core's send flag for files: an older Core
 would send it as literal text. Components that do not declare the capability
