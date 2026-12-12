@@ -133,13 +133,16 @@ Host services cannot be reached from the sandbox, including host
 listens on stays inside the sandbox.
 
 To serve a public web route from a sandboxed component, declare it in
-`SKILL.md` under `http_routes` with `path: /<component-name>/*`. In
-Dashboard's sandbox settings, the owner enables Public Web (`publicWeb`),
-grants the route prefix (for example, `/my-component`), and restarts the
-component. Caddy then forwards authorized requests into the sandbox through
-Core.
+`SKILL.md` under `http_routes` with `path: /<component-name>/*`. Request
+the route prefix (for example, `/my-component`) in
+`sandbox.public_web.routes` in the same file. The owner can approve the
+request during installation or grant it in Dashboard's Public Web
+(`publicWeb`) sandbox settings. Newly requested routes also appear in
+upgrade approval. After the component restarts with the grant, Caddy
+forwards authorized requests into the sandbox through Core.
 
-Public routes must be at `/<component-name>` or below it. All authorized
+Public routes must be at `/<component-name>` or below it and must avoid
+Core's reserved paths and overlaps with other components' routes. All authorized
 routes for a component must use the same listening port inside the sandbox.
 Routes without an owner grant are unavailable through Caddy.
 
@@ -197,6 +200,8 @@ sandbox:
     - instance.read
     - action: groups.read
       scope: own_channel
+  public_web:
+    routes: [/my-component]
 ```
 
 - At install these are shown to the owner as requests, not granted. On a
