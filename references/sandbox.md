@@ -32,6 +32,7 @@ page and Core differ, Core wins.
 | `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox C4 clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-receive-options.json`) | read-only |
 | `/home/component` (`HOME`) | Temporary by default. The sandbox discards its contents on exit unless the owner enables `persistentHome`. | read-write |
 | `/tmp` | Fresh tmpfs | read-write |
+| Other paths, including `/` and other directories under `/zylos` | Sandbox root outside the writable mounts | read-only |
 | `/usr`, `/bin`, `/lib*`, `/etc/ssl/certs` | System files | read-only |
 
 The working directory is `/zylos/component`. Nothing else from the host is
@@ -61,8 +62,15 @@ component's own home and misses its configuration.
 By default, `$HOME` is writable and temporary. The sandbox clears it when
 the run ends. Keep settings and other persistent files in `dataDir`. If a
 tool must keep files in `$HOME` across runs, ask the owner to enable
-`persistentHome`. Writes to the read-only sandbox root can fail with
-`EROFS` (read-only file system).
+`persistentHome`. With the default temporary home, Core mounts a read-only
+`$HOME/README-TEMPORARY`. Tools that clean `$HOME` must skip this file.
+Changing it fails with `EROFS`, and removing it fails with `EBUSY` because
+it is a mount point.
+
+By default, write only to the data directory, `/tmp` or `$HOME`. Writing to
+the read-only root fails with `EROFS` (read-only file system). Surface the
+error and move the write to the data directory for persistent files or
+`/tmp` for scratch files.
 
 - Never write into your code directory; it is read-only. Logs, caches and
   state go under the data directory, scratch files under `/tmp`.
