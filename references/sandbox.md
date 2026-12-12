@@ -135,10 +135,10 @@ listens on stays inside the sandbox.
 To serve a public web route from a sandboxed component, declare it in
 `SKILL.md` under `http_routes` with `path: /<component-name>/*`. Request
 the route prefix (for example, `/my-component`) in
-`sandbox.public_web.routes` in the same file. The owner can approve the
-request during installation or grant it in Dashboard's Public Web
-(`publicWeb`) sandbox settings. Newly requested routes also appear in
-upgrade approval. After the component restarts with the grant, Caddy
+`sandbox.public_web.routes` in the same file. The installation preview
+shows the request to the owner. The owner grants the route in Dashboard's
+Public Web (`publicWeb`) sandbox settings. Routes requested by a new version
+appear in upgrade approval. After the component restarts with the grant, Caddy
 forwards authorized requests into the sandbox through Core.
 
 Public routes must be at `/<component-name>` or below it and must avoid
