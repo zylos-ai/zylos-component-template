@@ -128,11 +128,20 @@ Node's built-in `fetch` and `http(s)` use the proxy because
 sandbox). A library that ignores the proxy variables (some WebSocket clients,
 raw `net` sockets) must be given the proxy explicitly, or its connections fail.
 
-Host services cannot be reached: not `localhost` ports on the host, not Caddy,
-not other components. A port the component listens on stays inside the
-sandbox. Core 1.1.0 does not route Caddy traffic (`http_routes`) into a
-sandbox, so a component that serves HTTP through Caddy has to run on the host
-for now. Say so in its README.
+Host services cannot be reached from the sandbox, including host
+`localhost` ports, Caddy, and other components. A port the component
+listens on stays inside the sandbox.
+
+To serve a public web route from a sandboxed component, declare it in
+`SKILL.md` under `http_routes` with `path: /<component-name>/*`. In
+Dashboard's sandbox settings, the owner enables Public Web (`publicWeb`),
+grants the route prefix (for example, `/my-component`), and restarts the
+component. Caddy then forwards authorized requests into the sandbox through
+Core.
+
+Public routes must be at `/<component-name>` or below it. All authorized
+routes for a component must use the same listening port inside the sandbox.
+Routes without an owner grant are unavailable through Caddy.
 
 The Dashboard API is available read-only at `http://127.0.0.1:18765` for the
 actions the owner granted (`dashboard_api` below).
