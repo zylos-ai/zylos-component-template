@@ -471,6 +471,9 @@ c4:
       budget: { maxChars: 10000, maxTokens: 2200 }
 ```
 
+Before publishing a component that uses the new field, update any instance
+still on Core 1.1.0-beta.1 through beta.6 to a compatible Core release first.
+
 Use a unique shard name of 1–32 lowercase letters, digits, underscores, or
 hyphens, starting with a letter or digit. Core names are reserved. The order
 must be an integer of at least 10. The entry must be a regular source file
@@ -490,9 +493,7 @@ same name.
 ### Legacy shards.d registration
 
 For older Core versions that lack manifest-based shards, use the installed
-Core version to select the compatible registration format. Before publishing
-a component that uses the new field, update any instance still on Core
-1.1.0-beta.1 through beta.6 to a compatible Core release first.
+Core version to select the compatible registration format.
 
 The legacy instructions below apply to **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
