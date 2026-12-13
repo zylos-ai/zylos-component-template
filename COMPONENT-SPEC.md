@@ -226,6 +226,14 @@ HTTP components with `http_routes.strip_prefix` must include tests for:
 - `<meta name="robots" content="noindex, nofollow">` present in rendered HTML, including 404/error pages (see 4.5).
 - `GET /robots.txt` returns a disallow-all policy (see 4.5).
 
+HTTP components with cookie-authenticated writes must include tests for [§4.7](#47-cookie-authenticated-http-writes), including when `http_routes.strip_prefix` is disabled:
+
+- A same-origin browser write succeeds behind a proxy that rewrites `Host` (e.g. `Host: localhost` with the public `Origin` and `Sec-Fetch-Site: same-origin`).
+- A write with no `Sec-Fetch-Site` succeeds with an allowlisted `Origin` or a valid session-bound CSRF token, for each fallback the component supports.
+- A write with a foreign, unallowlisted `Origin`, no `Sec-Fetch-Site`, and no valid CSRF token returns `403`.
+- A write with any `Sec-Fetch-Site` value other than `same-origin` returns `403`, including `cross-site`, `same-site`, and `none`. An allowlisted origin or valid token, where supported, cannot override the rejection.
+- A write with no `Sec-Fetch-Site`, no `Origin`, and no CSRF token returns `403`.
+
 HTTP components with WebSocket or SSE endpoints must also include tests for (see 4.6):
 
 - Unauthenticated stream requests are rejected (WebSocket: plain HTTP status before the upgrade completes).
@@ -298,10 +306,9 @@ upgrades and streams SSE without extra route configuration.
 
 1. **Reject before upgrading**: perform auth and origin checks in the HTTP `upgrade` handler and refuse with a plain HTTP status (`401`, `403`, `404`) before completing the handshake. Do not accept the upgrade and close it afterwards.
 2. **Check the browser origin explicitly (Cross-Site WebSocket Hijacking)**: browsers send cookies with WebSocket handshakes and CORS does not apply, so any website can open a cookie-authenticated socket to your component unless the server checks where the handshake came from. For cookie-authenticated handshakes:
-   - Do **not** treat `Origin` matching `Host` as the only proof of same-origin. Reverse proxies may rewrite `Host` (some Zylos deployments forward public traffic with `Host: localhost`), so a legitimate browser fails that comparison.
-   - Do **not** rely on Fetch Metadata alone. Chromium sends no `Sec-Fetch-*` headers on WebSocket handshakes, while Safari does.
+   - Apply the `Host` and Fetch Metadata requirements in [§4.7](#47-cookie-authenticated-http-writes) with the handshake-specific checks below. Chromium sends no `Sec-Fetch-*` headers on WebSocket handshakes, so Fetch Metadata alone cannot verify the handshake.
    - Use an explicit mechanism that survives a rewritten `Host`: an allowlist of configured browser origins, or a **short-lived, single-use ticket** minted by an authenticated, origin-checked HTTP endpoint, bound to the principal and the target resource, and presented in the handshake via `Sec-WebSocket-Protocol` (not the URL). Reject the ticket once it has been used or has expired.
-   - When the handshake carries `Sec-Fetch-Site`, accept it only if the value is `same-origin`; any other value (`same-site`, `cross-site`, `none`) is rejected, even with a ticket. A ticket may substitute for the origin check only when `Sec-Fetch-Site` is absent (Chromium's WebSocket handshake). An `Origin` outside a configured allowlist is always rejected.
+   - Reject any `Sec-Fetch-Site` value disallowed by §4.7 even with a ticket. A ticket may substitute for the origin check only when `Sec-Fetch-Site` is absent. An `Origin` outside a configured allowlist is always rejected.
    - Bearer-token (non-browser) handshakes are not subject to the origin check.
 3. **Validate subprotocols**: accept only subprotocol tokens that match the formats the component defines — fixed protocol names exactly, variable tokens such as tickets by a strict pattern — and reject unknown or repeated tokens. The `Sec-WebSocket-Protocol` response header echoes only the component's fixed protocol name — never a ticket or lease token.
 4. **Limit message size**: set a maximum inbound message size (e.g. `maxPayload` in `ws`) and validate every inbound message as untrusted input.
@@ -319,6 +326,31 @@ upgrades and streams SSE without extra route configuration.
 
 Reference implementation (WebSocket ticket behind a `Host`-rewriting proxy):
 [zylos-dashboard#327](https://github.com/zylos-ai/zylos-dashboard/pull/327).
+
+### 4.7 Cookie-Authenticated HTTP Writes
+
+Protect every state-changing HTTP request authenticated by a session cookie,
+including `POST`, `PUT`, `PATCH`, and `DELETE` from the component's web UI.
+Keep safe methods (`GET`, `HEAD`, and `OPTIONS`) free of state changes.
+
+1. If `Sec-Fetch-Site` is present, only `same-origin` passes this check. Return `403` for
+   every other value, including `same-site`, `cross-site`, and `none`, even
+   when an origin or token would otherwise pass.
+2. If `Sec-Fetch-Site` is absent, require either an `Origin` on the configured
+   browser-origin allowlist or a valid session-bound CSRF token (a synchronizer
+   token or a session-bound double-submit token). Return `403` if neither check
+   passes.
+
+Matching `Origin` against `Host` alone is insufficient. A reverse proxy can
+rewrite `Host` to `localhost` while the browser sends the public `Origin`.
+`SameSite` cookies add defense in depth. They can still accompany requests
+from same-site sibling hosts, so apply the write check independently.
+
+Browsers set `Sec-Fetch-Site` on supported fetch and form requests and reserve
+`Sec-Fetch-*` headers from page scripts. Non-browser clients that authenticate
+with the session cookie should send `Sec-Fetch-Site: same-origin` explicitly.
+Requests authenticated by a Bearer token are exempt from this check.
+WebSocket handshakes follow the additional rules in [§4.6](#46-long-lived-connections-websocket-and-sse).
 
 ---
 
