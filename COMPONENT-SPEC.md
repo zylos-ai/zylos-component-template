@@ -306,9 +306,9 @@ upgrades and streams SSE without extra route configuration.
 
 1. **Reject before upgrading**: perform auth and origin checks in the HTTP `upgrade` handler and refuse with a plain HTTP status (`401`, `403`, `404`) before completing the handshake. Do not accept the upgrade and close it afterwards.
 2. **Check the browser origin explicitly (Cross-Site WebSocket Hijacking)**: browsers send cookies with WebSocket handshakes and CORS does not apply, so any website can open a cookie-authenticated socket to your component unless the server checks where the handshake came from. For cookie-authenticated handshakes:
-   - Apply the `Host` and Fetch Metadata requirements in [§4.7](#47-cookie-authenticated-http-writes) with the handshake-specific checks below. Chromium sends no `Sec-Fetch-*` headers on WebSocket handshakes, so Fetch Metadata alone cannot verify the handshake.
-   - Use an explicit mechanism that survives a rewritten `Host`: an allowlist of configured browser origins, or a **short-lived, single-use ticket** minted by an authenticated, origin-checked HTTP endpoint, bound to the principal and the target resource, and presented in the handshake via `Sec-WebSocket-Protocol` (not the URL). Reject the ticket once it has been used or has expired.
-   - Reject any `Sec-Fetch-Site` value disallowed by §4.7 even with a ticket. A ticket may substitute for the origin check only when `Sec-Fetch-Site` is absent. An `Origin` outside a configured allowlist is always rejected.
+   - As in [§4.7](#47-cookie-authenticated-http-writes), matching `Origin` against `Host` alone is insufficient. Reject a handshake carrying any `Sec-Fetch-Site` value other than `same-origin`, even with a ticket.
+   - Do **not** rely on Fetch Metadata alone. Chromium omits `Sec-Fetch-*` on WebSocket handshakes. A `same-origin` value still requires the allowlist check below. The §4.7 CSRF-token fallback applies only to HTTP writes.
+   - Require an allowlist match for the browser origin or a **short-lived, single-use ticket** minted by an authenticated, origin-checked HTTP endpoint, bound to the principal and the target resource, and presented in the handshake via `Sec-WebSocket-Protocol` (not the URL). Reject the ticket once it has been used or has expired. A ticket may substitute for the origin check only when `Sec-Fetch-Site` is absent. An `Origin` outside a configured allowlist is always rejected.
    - Bearer-token (non-browser) handshakes are not subject to the origin check.
 3. **Validate subprotocols**: accept only subprotocol tokens that match the formats the component defines — fixed protocol names exactly, variable tokens such as tickets by a strict pattern — and reject unknown or repeated tokens. The `Sec-WebSocket-Protocol` response header echoes only the component's fixed protocol name — never a ticket or lease token.
 4. **Limit message size**: set a maximum inbound message size (e.g. `maxPayload` in `ws`) and validate every inbound message as untrusted input.
@@ -346,9 +346,14 @@ rewrite `Host` to `localhost` while the browser sends the public `Origin`.
 `SameSite` cookies add defense in depth. They can still accompany requests
 from same-site sibling hosts, so apply the write check independently.
 
-Browsers set `Sec-Fetch-Site` on supported fetch and form requests and reserve
-`Sec-Fetch-*` headers from page scripts. Non-browser clients that authenticate
-with the session cookie should send `Sec-Fetch-Site: same-origin` explicitly.
+Browsers that implement Fetch Metadata send it only to potentially trustworthy
+request URLs, such as HTTPS or localhost. Plain HTTP on a LAN address can
+therefore require an origin or CSRF-token fallback.
+[W3C Fetch Metadata](https://www.w3.org/TR/fetch-metadata/#fetch-integration)
+
+Page scripts cannot set `Sec-Fetch-*` headers because they are forbidden
+request headers. Non-browser clients that authenticate with the session cookie
+should send `Sec-Fetch-Site: same-origin` explicitly.
 Requests authenticated by a Bearer token are exempt from this check.
 WebSocket handshakes follow the additional rules in [§4.6](#46-long-lived-connections-websocket-and-sse).
 
