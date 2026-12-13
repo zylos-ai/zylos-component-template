@@ -471,14 +471,13 @@ c4:
       budget: { maxChars: 10000, maxTokens: 2200 }
 ```
 
-Older Core rejects this field instead of ignoring it. Core 1.0.0 through
-1.0.5 check `c4:` on every outbound message of a communication component, so
-a communication component that declares the field can no longer send there;
-other components keep working but get no shard. Core 1.1.0-beta.1 through
-beta.6 also reject it. Before publishing a component that uses the field,
-update instances on those versions to Core 1.1.0 or later. A communication
-component that must keep working on Core 1.0.x uses only the legacy
-registration below.
+Core 1.0.0 through 1.0.5 check `c4:` on every outbound message of a
+communication component and reject this field, so a communication component
+that declares it can no longer send there; other components keep working but
+get no shard. Core 1.1.0-beta.1 through beta.6 also reject it. Before
+publishing a component that uses the field, update instances on those versions
+to Core 1.1.0 or later. A communication component that must keep working on
+Core 1.0.x uses only the legacy registration below.
 
 Use a unique shard name of 1–32 lowercase letters, digits, underscores, or
 hyphens, starting with a letter or digit. Core names are reserved. The order
