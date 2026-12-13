@@ -459,8 +459,8 @@ console.log('[post-upgrade] Complete!');
 
 ### 5.6 Session-start context injection
 
-On Core versions that support manifest-based shards, declare up to four in
-the component's `SKILL.md` frontmatter.
+On **Zylos Core 1.1.0 and later**, declare up to four shards in the
+component's `SKILL.md` frontmatter.
 
 ```yaml
 c4:
@@ -472,7 +472,7 @@ c4:
 ```
 
 Before publishing a component that uses the new field, update any instance
-still on Core 1.1.0-beta.1 through beta.6 to a compatible Core release first.
+still on Core 1.1.0-beta.1 through beta.6 to Core 1.1.0 or later first.
 
 Use a unique shard name of 1–32 lowercase letters, digits, underscores, or
 hyphens, starting with a letter or digit. Core names are reserved. The order
@@ -492,8 +492,9 @@ same name.
 
 ### Legacy shards.d registration
 
-For older Core versions that lack manifest-based shards, use the installed
-Core version to select the compatible registration format.
+For Core versions before 1.1.0 (including the 1.1.0 betas), which lack
+manifest-based shards, use the installed Core version to select the
+compatible registration format.
 
 The legacy instructions below apply to **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
