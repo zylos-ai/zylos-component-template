@@ -457,9 +457,44 @@ if (fs.existsSync(configPath)) {
 console.log('[post-upgrade] Complete!');
 ```
 
-### 5.6 Session-start context injection (shards.d)
+### 5.6 Session-start context injection
 
-Written for **Zylos Core 1.0.0 and later**.
+On Core versions that support manifest-based shards, declare up to four in
+the component's `SKILL.md` frontmatter.
+
+```yaml
+c4:
+  session_start_shards:
+    - name: my-component
+      order: 10
+      entry: scripts/emit-context.mjs
+      budget: { maxChars: 10000, maxTokens: 2200 }
+```
+
+Use a unique shard name of 1–32 lowercase letters, digits, underscores, or
+hyphens, starting with a letter or digit. Core names are reserved. The order
+must be an integer of at least 10. The entry must be a regular source file
+relative to the component root. Core rejects traversal, symlinks, and entries
+under `node_modules`. Positive budgets above the caps are clamped.
+
+The emitter reads one SessionStart JSON packet from stdin and prints one
+JSON object with `version: 1` and a `text` string. Core synchronizes runtime
+hooks after installation, upgrade, and removal. Changes apply at the next
+session start. Sandboxed components require owner approval for each shard.
+Inspect the installed declaration with
+`zylos sandbox hooks inspect my-component session_start:my-component`
+and follow the [Core approval guide](https://github.com/zylos-ai/zylos-core/blob/main/docs/component-hooks.md).
+A manifest declaration takes precedence over a legacy declaration of the
+same name.
+
+### Legacy shards.d registration
+
+For older Core versions that lack manifest-based shards, use the installed
+Core version to select the compatible registration format. Before publishing
+a component that uses the new field, update any instance still on Core
+1.1.0-beta.1 through beta.6 to a compatible Core release first.
+
+The legacy instructions below apply to **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
 but migration behavior, the built-in shard count and hook synchronization paths
 differ. For 0.9.6, consult the corresponding version of the Core documentation.
