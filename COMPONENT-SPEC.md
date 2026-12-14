@@ -494,9 +494,51 @@ if (fs.existsSync(configPath)) {
 console.log('[post-upgrade] Complete!');
 ```
 
-### 5.6 Session-start context injection (shards.d)
+### 5.6 Session-start context injection
 
-Written for **Zylos Core 1.0.0 and later**.
+On **Zylos Core 1.1.0 and later**, declare up to four shards in the
+component's `SKILL.md` frontmatter.
+
+```yaml
+c4:
+  session_start_shards:
+    - name: my-component
+      order: 10
+      entry: scripts/emit-context.mjs
+      budget: { maxChars: 10000, maxTokens: 2200 }
+```
+
+Core 1.0.0 through 1.0.5 check `c4:` on every outbound message of a
+communication component and reject this field, so a communication component
+that declares it can no longer send there; other components keep working but
+get no shard. Core 1.1.0-beta.1 through beta.6 also reject it. Before
+publishing a component that uses the field, update instances on those versions
+to Core 1.1.0 or later. A communication component that must keep working on
+Core 1.0.x uses only the legacy registration below.
+
+Use a unique shard name of 1–32 lowercase letters, digits, underscores, or
+hyphens, starting with a letter or digit. Core names are reserved. The order
+must be an integer of at least 10. The entry must be a regular source file
+relative to the component root. Core rejects traversal, symlinks, and entries
+under `node_modules`. Positive budgets above the caps are clamped.
+
+The emitter reads one SessionStart JSON packet from stdin and prints one
+JSON object with `version: 1` and a `text` string. Core synchronizes runtime
+hooks after installation, upgrade, and removal. Changes apply at the next
+session start. Sandboxed components require owner approval for each shard.
+Inspect the installed declaration with
+`zylos sandbox hooks inspect my-component session_start:my-component`
+and follow the [Core approval guide](https://github.com/zylos-ai/zylos-core/blob/main/docs/component-hooks.md).
+A manifest declaration takes precedence over a legacy declaration of the
+same name.
+
+### Legacy shards.d registration
+
+For Core versions before 1.1.0 (including the 1.1.0 betas), which lack
+manifest-based shards, use the installed Core version to select the
+compatible registration format.
+
+The legacy instructions below apply to **Zylos Core 1.0.0 and later**.
 Core 0.9.6 also supports `shards.d` and the 5,500 ms emit cap,
 but migration behavior, the built-in shard count and hook synchronization paths
 differ. For 0.9.6, consult the corresponding version of the Core documentation.
