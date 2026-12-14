@@ -34,12 +34,14 @@ lifecycle:
 #     strip_prefix: /{{COMPONENT_NAME}}
 
 # Component sandbox (Core 1.1.0+): access to request from the owner when the
-# component runs sandboxed. Requests are shown at install, never auto-granted.
+# component runs sandboxed. The owner reviews requests before granting them.
 # Ask only for what the component uses. See references/sandbox.md in
 # zylos-component-template.
 # sandbox:
 #   env: [{{COMPONENT_NAME_UPPER}}_API_BASE]   # names from the owner's ~/zylos/.env
 #   domains: [api.example.com]
+#   commands: [bin/{{COMPONENT_NAME}}]
+#   persistent_home: true
 #   dashboard_api:
 #     - action: groups.read
 #       scope: own_channel

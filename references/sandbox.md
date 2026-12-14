@@ -196,6 +196,8 @@ owner. A component asks for access in its `SKILL.md` frontmatter:
 sandbox:
   env: [MY_COMPONENT_API_BASE]        # names from the owner's ~/zylos/.env
   domains: [api.example.com, "*.example.com"]
+  commands: [bin/my-component]
+  persistent_home: true
   dashboard_api:
     - instance.read
     - action: groups.read
@@ -204,15 +206,37 @@ sandbox:
     routes: [/my-component]
 ```
 
-- At install these are shown to the owner as requests, not granted. On a
-  sandboxed upgrade, requests the new version adds go into the owner's upgrade
-  approval.
+- The sandboxed install preview includes requested commands and persistent
+  home in the profile the owner approves. When assigning an installed
+  component to the sandbox from Dashboard, the owner selects its requests.
+  On a sandboxed upgrade, new requests appear in the owner's upgrade approval.
 - Ask only for what the component uses. A request the owner refuses must not
   break the component's core function; report the missing grant clearly.
 - Some access cannot be requested in `SKILL.md`: `control.allowActions`
   (needed for any control), `messaging.outboundChannels` beyond your own
-  channel, extra mounts and `persistentHome`. If the component needs one, say
+  channel and extra mounts. If the component needs one, say
   so in a "Sandbox" section of its README; the owner sets it in the Dashboard.
+
+### Agent commands
+
+List executable paths relative to the component package in `sandbox.commands`.
+The owner can review and change the approved list in the component's
+Dashboard profile, including for components that run on the host. Core
+requires both the current manifest declaration and the owner's grant.
+
+```sh
+zylos component exec my-component -- bin/my-component status --json
+```
+
+Ship executable files or package-local executable symlinks. Use a portable
+shebang such as `#!/usr/bin/env node` for Node scripts. Core runs the executable
+in the component's code directory and passes arguments literally. The command
+can read redirected or piped stdin and write to stdout and stderr. CLI
+invocations run without a terminal, so split authorization flows into commands
+that print a link or code and commands that consume the resulting authorization.
+
+Ask for `sandbox.persistent_home: true` when a tool must keep files under
+`HOME` between sandbox runs. Approval mounts a component-specific home.
 
 ## Lifecycle hooks
 
