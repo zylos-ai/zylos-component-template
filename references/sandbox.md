@@ -235,6 +235,14 @@ can read redirected or piped stdin and write to stdout and stderr. CLI
 invocations run without a terminal, so split authorization flows into commands
 that print a link or code and commands that consume the resulting authorization.
 
+Declare commands with a specific purpose and validate their arguments. Avoid
+general-purpose interpreters and wrappers that execute caller-supplied commands.
+Approving those entries grants arbitrary execution with the component's access.
+
+The entry forwards command exit codes on normal exit. Startup failures include
+a diagnostic on stderr. On the host, Core checks for an upgrade before spawning
+the command. A subsequent upgrade can replace package files while it runs.
+
 Ask for `sandbox.persistent_home: true` when a tool must keep files under
 `HOME` between sandbox runs. Approval mounts a component-specific home.
 
