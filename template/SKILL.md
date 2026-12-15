@@ -3,7 +3,8 @@ name: {{COMPONENT_NAME}}
 version: 0.1.0
 description: >
   {{COMPONENT_DESCRIPTION}}. Use when ...
-  (Include trigger patterns: what user requests should activate this component)
+  (Include trigger patterns: what user requests should activate this component.
+  Keep it within about 400 bytes; config paths and command details go in the body.)
 type: {{COMPONENT_TYPE}}  # communication | capability | utility
 
 lifecycle:

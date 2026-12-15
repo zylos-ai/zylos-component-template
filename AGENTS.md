@@ -102,6 +102,7 @@ The SKILL.md `description` field is how Claude decides when to use this componen
 
 - Include **what** the component does AND **when** to use it (trigger patterns)
 - Put all "when to use" information in the frontmatter `description`, NOT in the body
+- Keep the `description` within about 400 bytes (UTF-8; a CJK character takes 3 bytes). Every installed skill's description is loaded into every session, so it holds only the triggers and one sentence on what the component is or is not for. Config paths, service names, command lists and long keyword lists go in the body
 - Body should contain only concise usage examples — Claude can run `--help` for details
 
 Example description for a discord component:
@@ -400,7 +401,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] `npm test` explicitly matches test files, including nested tests; all non-`.test.js` files under `test/` are in `test/helpers/` or `test/fixtures/`
 - [ ] `.gitattributes` present; `git archive HEAD | tar -t | grep -E '(^|/)(test|__tests__)/|\.test\.js$'` prints nothing
 - [ ] SKILL.md frontmatter complete (name, version, type, lifecycle, upgrade)
-- [ ] SKILL.md description includes trigger patterns (what + when to use)
+- [ ] SKILL.md description includes trigger patterns (what + when to use) and is about 400 bytes or less
 - [ ] SKILL.md body has concise usage examples only
 - [ ] README.md has real features, badges, and setup instructions
 - [ ] `npm install && npm start` works
