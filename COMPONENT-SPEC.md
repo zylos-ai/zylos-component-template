@@ -168,7 +168,10 @@ provides:
 `provides`. Protocol 1 accepts a non-empty list of distinct capabilities
 (`stt`, `tts`) and a target of `localhost:<port>` or `127.0.0.1:<port>`,
 with a port from 1 to 65535. Core validates this declaration on install and
-upgrade. Providers run on the host in phase 1. Older Core versions ignore
+upgrade. Providers run on the host in phase 1. Core rejects components declaring
+`provides` through `zylos add --sandbox`, sandboxed upgrades and
+`zylos sandbox enable`. The requirement to run unchanged under the
+[component sandbox](./references/sandbox.md) excludes providers. Older Core versions ignore
 `provides` and install the component normally.
 
 The service listens on the declared loopback address. Use the existing
@@ -277,7 +280,7 @@ Return server-sent events using the following event types.
 
 Core supplies streaming emulation for batch-only providers. It buffers STT
 segments as WAV and transcribes each, or splits synthesis into sentences and
-streams PCM from their WAV results. Providers should implement batch even if
+streams PCM from their WAV results. Providers must implement batch even if
 they support native streaming.
 
 #### Errors

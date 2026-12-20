@@ -65,7 +65,7 @@ cd zylos-<name>
 Confirm with user:
 - **Name**: lowercase, e.g., `discord`, `slack`, `browser`
 - **Description**: one-line description
-- **Type**: `communication` | `capability` | `utility`
+- **Type**: `communication` | `capability` | `utility` | `provider`
 
 ### Step 3: Replace Placeholders
 
@@ -86,14 +86,15 @@ find . -type f -exec sed -i "s|{{COMPONENT_NAME}}|$NAME|g" {} \;
 ### Step 4: Handle Component Type
 
 - **communication**: Keep all files as-is
-- **capability / utility**: Delete `scripts/send.js`, `src/lib/outbound.js`, `test/outbound.test.js`, `scripts/session-group.js`, `src/lib/session-group.js`, `test/session-group.test.js`, `src/lib/format.js` and `test/format.test.js`, and remove the `c4:` and `c4_capabilities:` blocks from SKILL.md
+- **capability / utility / provider**: Delete `scripts/send.js`, `src/lib/outbound.js`, `test/outbound.test.js`, `scripts/session-group.js`, `src/lib/session-group.js`, `test/session-group.test.js`, `src/lib/format.js` and `test/format.test.js`, and remove the `c4:` and `c4_capabilities:` blocks from SKILL.md
 
 ### Step 5: Implement Component Logic
 
 Read the type-specific guide:
 - **Communication**: See [references/communication.md](./references/communication.md) — C4 bridge integration, message format, owner binding, group context. Also see [references/channel-standards.md](./references/channel-standards.md) — security pitfalls, coding standards, and pre-commit checklist
 - **Capability / Utility**: See [references/capability.md](./references/capability.md) — service pattern, CLI tool pattern
-- **All types**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
+- **Provider**: See [COMPONENT-SPEC §3.2](./COMPONENT-SPEC.md#32-speech-provider-protocol-v1). Install on the host only.
+- **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
 
 ### Step 6: Update SKILL.md
 
