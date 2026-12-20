@@ -7,7 +7,7 @@
 # Arguments:
 #   component_name  - lowercase name (e.g., telegram, discord)
 #   description     - one-line description
-#   type           - communication, capability, or utility (default: capability)
+#   type           - communication, capability, utility, or provider (default: capability)
 #
 
 set -e
