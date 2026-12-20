@@ -17,6 +17,7 @@ This document defines the development specification for Zylos components, based 
 |------|-------------|----------|
 | **communication** | Communication channels for external platforms | telegram, lark, discord |
 | **capability** | Capability components extending Agent functionality | browser, knowledge-base |
+| **provider** | Local services implementing Core capability protocols | speech-to-text, text-to-speech |
 | **utility** | Utility components for helper functions | custom tools |
 
 ---
@@ -84,7 +85,7 @@ SKILL.md uses YAML frontmatter to define component metadata:
 name: <component-name>
 version: x.y.z
 description: Component description
-type: communication | capability | utility
+type: communication | capability | utility | provider
 
 lifecycle:
   npm: true                              # Whether npm install needed
@@ -149,6 +150,154 @@ Component documentation...
 | next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
+| provides | No | Local provider protocol declaration, required for speech providers (see 3.2) |
+
+### 3.2 Speech Provider Protocol v1
+
+A speech provider declares its local HTTP service in SKILL.md.
+
+```yaml
+type: provider
+provides:
+  protocol: 1
+  target: localhost:3110
+  capabilities: [stt, tts]
+```
+
+`type: provider` classifies the component. Core recognises providers by
+`provides`. Protocol 1 accepts a non-empty list of distinct capabilities
+(`stt`, `tts`) and a target of `localhost:<port>` or `127.0.0.1:<port>`,
+with a port from 1 to 65535. Core validates this declaration on install and
+upgrade. Providers run on the host in phase 1. Older Core versions ignore
+`provides` and install the component normally.
+
+The service listens on the declared loopback address. Use the existing
+configuration and lifecycle hooks to collect vendor credentials and manage
+the service. Provider registration follows installation, upgrade and
+uninstallation. Core selects the default separately for each capability.
+
+| Endpoint | Required | Contract |
+|---|---|---|
+| GET /v1/info | Always | Runtime metadata |
+| POST /v1/stt/transcribe | If `stt` declared | Batch transcription |
+| WS /v1/stt/stream | If `stt.stream` is true | Native streaming transcription |
+| POST /v1/tts/synthesize | If `tts` declared | Batch synthesis and native streaming when `tts.stream_output` is true |
+
+The info response specifies the capabilities that the component declares.
+
+```json
+{
+  "protocol": 1,
+  "stt": {
+    "batch": true,
+    "stream": false,
+    "interim": false,
+    "endpointing": "client",
+    "input_formats": ["audio/wav", "audio/ogg", "audio/webm", "audio/mp4", "audio/mpeg"],
+    "stream_input": {"encoding": "pcm_s16le", "rates": [16000]},
+    "languages": ["zh", "en"],
+    "max_seconds": 30,
+    "timestamps": "unknown"
+  },
+  "tts": {
+    "batch": true,
+    "stream_output": false,
+    "output_formats": ["wav", "mp3"],
+    "voices": [{"id": "default", "languages": ["zh"]}],
+    "max_chars": 500,
+    "instructions": false
+  }
+}
+```
+
+Batch support is mandatory for each declared capability. Features may be
+`true`, `false` or `"unknown"`. A missing feature means `"unknown"`.
+Empty language lists mean unknown languages. Core reads info on demand and
+caches it for 60 seconds. Every STT provider accepts batch WAV (16-bit PCM),
+OGG (Opus), WebM (Opus), MP4 and MPEG. Every TTS provider outputs WAV.
+
+#### Batch
+
+- STT receives the audio as the HTTP request body with its MIME type in
+  `Content-Type`. Optional query parameters are `language`, `model`,
+  `timestamps` and JSON `provider_options`. Return JSON with `text`
+  and optional `language`, `duration_ms`, `segments` and `warnings`.
+- TTS receives JSON with `text` (up to 4096 characters), optional `voice`,
+  `language`, `format` (default `wav`), `speed`, `instructions`,
+  `stream` and `provider_options`. Batch returns the requested audio file.
+  Core sends `stream:true` only for native streaming providers.
+- Core forwards the selected component's `provider_options` object without
+  the outer component-name key. If no entry exists for the selected component,
+  Core omits the field. The provider receives it in the query for STT batch,
+  the JSON body for TTS, or the STT stream start event.
+- Core omits caller authorization headers and cookies. Unsupported standard
+  parameters produce an `unsupported_option` warning with the field name.
+  STT returns `warnings[]` containing objects with `code`, optional `field`
+  and optional `message`. TTS batch returns `X-Zylos-Warnings` containing
+  an ASCII-only JSON array of objects with `code` and optional `field`.
+  Escape non-ASCII characters as Unicode escapes and omit the header when
+  there are no warnings. Core merges provider and Core warnings, discarding
+  exact duplicates.
+
+#### Native STT streaming
+
+Text WebSocket frames contain JSON events with the following fields. Binary
+frames carry mono 16 kHz signed 16-bit little-endian PCM (at most 64 KB per
+frame).
+
+| Direction | Event | Fields |
+|---|---|---|
+| Core to provider | start | format `{encoding:"pcm_s16le", rate:16000, channels:1}`, language?, interim?, endpointing?, provider_options? |
+| Core to provider | commit | End current segment |
+| Core to provider | end | Finalise remaining audio |
+| Provider to Core | ready | session, effective {native, interim, endpointing}, warnings[] |
+| Provider to Core | partial | seg, text |
+| Provider to Core | final | seg, text, start_ms?, end_ms? |
+| Provider to Core | error | code, message, recoverable |
+| Provider to Core | done | text |
+
+Segment numbers start at zero and increase. Each partial replaces the whole
+text for its segment. Each segment has exactly one immutable final, and
+finals arrive in segment order. The complete transcript concatenates the final
+texts. Client endpointing segments only on commit. With auto endpointing the
+provider may also segment on pauses if supported. Resample internally when
+the upstream service requires another sample rate.
+
+#### Native TTS streaming
+
+Return server-sent events using the following event types.
+
+| Event | Fields |
+|---|---|
+| start | format `{encoding:"pcm_s16le", rate, channels}`, warnings[] |
+| audio | seg, data (base64 PCM) |
+| segment_end | seg, text |
+| error | code, message, recoverable |
+| done | — |
+
+Core supplies streaming emulation for batch-only providers. It buffers STT
+segments as WAV and transcribes each, or splits synthesis into sentences and
+streams PCM from their WAV results. Providers should implement batch even if
+they support native streaming.
+
+#### Errors
+
+HTTP errors use `{"error":{"code":"invalid_request","message":"…","recoverable":false}}`.
+Use these provider error codes where applicable.
+
+| Code | HTTP | Recoverable |
+|---|---|---|
+| invalid_request | 400 | false |
+| unsupported_format | 415 | false |
+| input_too_long | 413 | false |
+| rate_limited | 429 | true |
+| quota_exceeded | 429 | false |
+| provider_auth_failed | 502 | false |
+| provider_error | 502 | true |
+
+Core handles provider selection, unreachable services, batch timeouts (120
+seconds), consumer authorization, and the streaming lifecycle. See the
+[Core speech capability contract](https://github.com/zylos-ai/zylos-core/issues/2155).
 
 ---
 
