@@ -99,7 +99,9 @@ Always run commands through `zylos component exec`. Put input files in
 `~/zylos/workspace/share/{{COMPONENT_NAME}}/` and pass only the filename;
 outputs are written there.
 
-Run `zylos component exec {{COMPONENT_NAME}} -- {{COMPONENT_NAME}}-cli --help` for all options.
+Run `zylos component exec {{COMPONENT_NAME}} -- <command> --help` for all options,
+where `<command>` is a name you declared under `bin` above (the template
+declares none; add the entry and its script first).
 
 <!-- Communication components only (delete for other types). -->
 ## Sending Files
@@ -120,7 +122,7 @@ attachments together with the message text.
 Core runs scripts/session-group.js itself for routing, sends and scheduled
 tasks, so the agent rarely needs it. To look up the group for a reply
 endpoint (empty output means the overall group; exits 1 on an invalid
-endpoint):
+endpoint), declare `{{COMPONENT_NAME}}-session-group` under `bin`, then run:
 
 ```bash
 zylos component exec {{COMPONENT_NAME}} -- {{COMPONENT_NAME}}-session-group "<endpoint>"

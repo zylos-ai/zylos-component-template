@@ -109,7 +109,7 @@ sandbox:
 |---|---|---|
 | `env` | These `.env` variables are passed in; all others are invisible | Not restricted |
 | `domains` | Outbound hosts; `*.example.com` is supported; a bare `*` is highlighted to the owner | Not restricted |
-| `dashboard_api` | Dashboard API actions; per-channel actions are limited to your own channel. `instance.read` is always granted, so do not request it. Sensitive actions need a second confirmation. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced |
+| `dashboard_api` | Dashboard API actions; per-channel actions are limited to your own channel. `instance.read` is always granted, so do not request it. Sensitive actions need a second confirmation. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced: `groups.counts`, `usage.read` and `instance.settings.request` apply when requested; the sensitive `groups.read`, `groups.control` and `schedules.read` apply only after the owner grants them |
 | `public_web.routes` | Inbound paths forwarded to the component | Same as without the sandbox |
 
 - At install, the owner sees each item on a card, checked by default, and
@@ -451,15 +451,27 @@ sandbox. Routes without a grant are not forwarded.
 
 The Dashboard API serves the actions the owner granted (`dashboard_api`), in
 both modes. Reach it through the Unix socket `$ZYLOS_DIR/sock/dashboard.sock`
-and send the header `X-Zylos-Component: <name>` (Core sets
-`ZYLOS_COMPONENT` to the name). That path exists in both modes:
+and send the header `X-Zylos-Component: <your component name>`. Write the
+name as a constant in your code: Core starts your service with
+`ZYLOS_COMPONENT` set, but commands the agent runs through exec on the host
+inherit the agent's environment and may not have it.
 
-- Host mode: Core applies the grants of the component the header names.
+```bash
+curl --unix-socket "${ZYLOS_DIR:-$HOME/zylos}/sock/dashboard.sock" \
+  -H 'X-Zylos-Component: my-component' http://localhost/api/groups/counts
+```
+
+- Host mode: Core applies the grants of the component the header names. The
+  header is not a credential; it only selects which grants apply.
 - Sandbox mode: the socket belongs to the sandbox gateway, which identifies
-  the component itself and replaces the header.
-
-Inside the sandbox `http://127.0.0.1:18765` reaches the same socket. That
-port exists only in the sandbox; do not use it on the host.
+  the component itself and replaces the header. Inside the sandbox
+  `http://127.0.0.1:18765` reaches the same socket; that port exists only in
+  the sandbox, so do not use it on the host.
+- While Core installs your npm dependencies, the sandbox has neither the
+  socket nor port 18765. Do not call the Dashboard API from install scripts.
+- If Dashboard cannot create the host socket at startup, it logs a line and
+  keeps running without it. Treat a failed connection as "Dashboard API
+  unavailable" and keep the component's core function working.
 
 ## C4 inside the sandbox
 
