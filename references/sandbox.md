@@ -449,7 +449,8 @@ sandbox. Routes without a grant are not forwarded.
 
 ### Dashboard API
 
-The Dashboard API serves the actions the owner granted (`dashboard_api`), in
+The Dashboard API serves the actions in the component's effective grants
+(`dashboard_api`; see the table above for what applies in each mode), in
 both modes. Reach it through the Unix socket `$ZYLOS_DIR/sock/dashboard.sock`
 and send the header `X-Zylos-Component: <your component name>`. Write the
 name as a constant in your code: Core starts your service with
