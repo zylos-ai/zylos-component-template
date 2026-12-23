@@ -200,16 +200,20 @@ form.
   `^[a-z0-9][a-z0-9._-]*$` and must not be `pm2`, `tmux`, `git`, `npm`,
   `node`, `ps`, `zylos` or `bwrap`.
 - **Command names can be shared.** Two components may declare the same `bin`
-  name. `zylos component exec <component> -- <name>` always runs that
-  component's own declaration, in either mode. On the host `PATH` there is
-  only one link per name: the component installed or upgraded last owns it.
-  Uninstalling a component or moving it into the sandbox removes only the
-  links that point into its own directory. Moving a component back to Host
-  leaves a link owned by another registered component in place. If the name is
-  taken by a file or link that no registered component owns, the move is
-  refused with `Host command already exists: <name>` (the Dashboard answers
-  HTTP 409 `bin_conflict`), the component stays in the sandbox, and the file
-  is not touched.
+  name. When the named component declares the command, `zylos component exec
+  <component> -- <name>` runs that component's own file in either mode; a name
+  it does not declare is looked up on `PATH` in its current mode. On the host
+  `PATH` there is only one link per name: the component installed or upgraded
+  last owns it. Uninstalling a component or moving it into the sandbox removes
+  only the links that point into its own directory. When the owner's link is
+  removed, no other component that declares the name takes it over: the name
+  disappears from the host `PATH`, and each component's command still runs
+  through exec. When a component moves back to Host, Core creates the link if
+  the name is free, and keeps an existing link that points to this component's
+  own file or that another registered component owns. Any other file or link
+  at that name refuses the move with `Host command already exists: <name>`
+  (the Dashboard answers HTTP 409 `bin_conflict`); the component stays in the
+  sandbox and the file is not touched.
 - **Ship CLIs as dependencies.** Put a third-party CLI in `package.json`
   `dependencies` and point `bin` at it, never `npm install -g`:
 

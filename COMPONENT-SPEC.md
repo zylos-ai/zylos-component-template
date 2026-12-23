@@ -182,10 +182,12 @@ engines:
   and so is an `engines` that is not a mapping (for example
   `engines: ">=1.3.0"`). Other keys under `engines`, such as `node`, are
   ignored.
-- If Core cannot read its own version, it refuses with
+- If Core cannot read its own version, or the version it reads is not valid
+  SemVer, a component with a valid `engines.zylos` is refused with
   `CORE_VERSION_UNREADABLE` rather than skip the check.
-- Without `engines.zylos` there is no check. Frontmatter that fails to parse
-  is reported by the install or upgrade itself, not by this check.
+- There is no check when `engines` is absent, or when it is a mapping without
+  `zylos`. Frontmatter that fails to parse is reported by the install or
+  upgrade itself, not by this check.
 - Core older than 1.3.0 ignores the field. A component that must still check
   the Core version on those releases keeps that check on the host only: see
   [5.1](#51-file-format).
