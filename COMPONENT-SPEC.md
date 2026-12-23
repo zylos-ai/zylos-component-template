@@ -179,9 +179,13 @@ engines:
   installed version untouched; the owner runs `zylos upgrade --self` first.
 - Anything else under `engines.zylos` (`^1.3.0`, `~1.3.0`, `>1.3.0`, a bare
   `1.3.0`, `>=1.3`, a number, `null`) is refused with `INVALID_ENGINES_ZYLOS`,
-  and so is frontmatter that fails to parse. Other keys under `engines`, such
-  as `node`, are ignored.
-- Without `engines.zylos` there is no check.
+  and so is an `engines` that is not a mapping (for example
+  `engines: ">=1.3.0"`). Other keys under `engines`, such as `node`, are
+  ignored.
+- If Core cannot read its own version, it refuses with
+  `CORE_VERSION_UNREADABLE` rather than skip the check.
+- Without `engines.zylos` there is no check. Frontmatter that fails to parse
+  is reported by the install or upgrade itself, not by this check.
 - Core older than 1.3.0 ignores the field. A component that must still check
   the Core version on those releases keeps that check on the host only: see
   [5.1](#51-file-format).
