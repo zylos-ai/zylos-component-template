@@ -156,9 +156,8 @@ After that succeeds, pass the local group from the receiver's mapping to
 node "${ZYLOS_DIR:-$HOME/zylos}/.claude/skills/comm-bridge/scripts/c4-db.js" session-group "$component" --session-group "$local_group"
 ```
 
-Both commands work the same in the [component sandbox](./sandbox.md#c4-inside-the-sandbox)
-(Core 1.1.0 and later). The result does not change, so look it up once and keep
-it.
+Both commands work the same in the [component sandbox](./sandbox.md#c4-inside-the-sandbox).
+The result does not change, so look it up once and keep it.
 
 Pass the full name to `c4-control --group`, `zylos group start --group`, and
 other Core commands that target a group, such as `c4-send internal`. Pass only

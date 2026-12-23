@@ -1,45 +1,298 @@
 # Running in the Component Sandbox
 
-Applies to every component type. From Zylos Core 1.1.0 the owner can run a
-component's service and its lifecycle hooks in a sandbox (bubblewrap, with its
-own network namespace): `zylos add <name> --sandbox`, or later
-`zylos sandbox enable <name>`. Whether a component is sandboxed is the owner's
-choice, so write one component that runs unchanged on the host and in the
-sandbox.
+From the Core release that introduces the component sandbox, Zylos Core can
+run a component in a sandbox (bubblewrap, with no network of its own). A
+component installed this way is in **Sandbox mode**; one installed the usual
+way is in **Host mode**. The owner decides the mode, so write one component that works
+unchanged in both.
 
-Source of truth: zylos-core `cli/lib/sandbox/` (`mounts.js`, `runner.js`,
-`profile.js`, `c4-host-routes.js`) and the "In a Component Sandbox" sections
-of `skills/comm-bridge/references/c4-control.md` and `c4-db.md`. Where this
-page and Core differ, Core wins.
+Source of truth: the Core design document,
+[component-sandbox.md](https://github.com/zylos-ai/zylos-core/blob/feat/2036-component-sandbox/docs/component-sandbox.md).
+Where this page and Core differ, Core wins.
 
 ## Rules
 
-1. Build every Zylos path from `ZYLOS_DIR`, never from `HOME` or `os.homedir()`.
-2. Read and write only your own code and data directories; nothing else under
-   `~/zylos` is there.
-3. Talk to Core only through the mounted `c4-receive.js`, `c4-send.js`,
-   `c4-control.js` and `c4-db.js`. Never open `c4.db` or a host port directly.
-4. Do not try to detect the sandbox. Write behavior that is correct in both
-   places (see [Do not detect the sandbox](#do-not-detect-the-sandbox)).
-5. Declare the access you need in `SKILL.md` (`sandbox:`); the owner grants it.
+1. Build every Zylos path from `ZYLOS_DIR`, never from `HOME` or
+   `os.homedir()`.
+2. Write only to your data directory, `HOME`, `/tmp` and the working
+   directory of your commands. Your code directory is read-only, and nothing
+   else under `~/zylos` is there.
+3. Expose every command the agent runs as a `bin` entry in `SKILL.md`, and
+   document it as `zylos component exec <component> -- <command>`.
+4. Tell the agent to put input files in `~/zylos/workspace/share/<component>/`
+   and pass only the filename. Read input and write output relative to the
+   current directory.
+5. Talk to Core only through the mounted clients (`c4-receive.js`,
+   `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-owner-notice.js`,
+   `upgrade-request.js`). Never open `c4.db` or a host port directly.
+6. Do not try to detect the sandbox. Write behavior that is correct in both
+   modes (see [Do not detect the sandbox](#do-not-detect-the-sandbox)).
+7. Request the access you need in the `SKILL.md` `sandbox:` section. For a
+   service component, that section (even empty) makes Sandbox mode the
+   default for new installs, so add it only once the component works in the
+   sandbox.
+
+## When a component runs in the sandbox
+
+There is no opt-in field. A new install goes into the sandbox by default when
+all of these hold; otherwise it goes on the host:
+
+- the machine supports the sandbox: Linux with bubblewrap and unprivileged
+  user namespaces (some hosted containers do not), and Core running on
+  Node.js 22.21+, 24.5+ or 25+;
+- the component is a service component: `SKILL.md` has `lifecycle.service`
+  with a non-empty `entry` string, and `type` is `pm2` or absent;
+- `SKILL.md` has a `sandbox:` section, even an empty one;
+- the `sandbox:` section has no `system_packages` key;
+- the component is not a speech provider
+  ([COMPONENT-SPEC.md 3.2](../COMPONENT-SPEC.md#32-speech-provider-protocol-v1)).
+
+| Component type | v1 |
+|---|---|
+| Service (`lifecycle.service`) | Sandbox mode or Host mode, as above |
+| Skill (no service; the agent runs its scripts) | Host mode only |
+| Docs-only (only `SKILL.md`) | No code, so the sandbox does not apply |
+
+The owner chooses the mode:
+
+```bash
+zylos add <name>             # default mode (rules above); shows the permission card
+zylos add <name> --sandbox   # force Sandbox mode; error if the component is not eligible
+zylos add <name> --host      # force Host mode
+zylos add <name> --check     # preview the mode and the requested permissions; install nothing
+zylos add <name> --approve <digest> [--decline <id>]...   # install exactly what a preview showed
+zylos add <name> --yes       # with Sandbox as default: accept the permissions checked by default
+```
+
+`--host` and `--sandbox` cannot be combined. When the install would use
+Sandbox mode and neither `--yes` nor `--approve` is given, `zylos add` prints
+a preview with an approval digest. In a terminal it then asks to confirm;
+without a terminal (as when the agent runs it), or with `--json`, it stops
+after the preview. Rerun with `--approve <digest>` and one `--decline <id>`
+for each permission item to leave out.
+
+An installed component is never moved automatically, not even when an
+upgrade makes it eligible. The owner moves it in the Dashboard ("Run in
+sandbox" / "Run on host") or with `zylos sandbox enable <name> [--approve
+<digest>] [--decline <id>]...` and `zylos sandbox disable <name>`. Moving it
+reinstalls dependencies inside the sandbox, falls back to the host on
+failure, and the component must log in again.
+
+What this means for you:
+
+- Adding `sandbox:` to a released service component changes how new installs
+  run. Test it in the sandbox first ([Testing](#testing)).
+- A skill component keeps running on the host, but the agent still calls it
+  through `zylos component exec`, with the same working directory change
+  ([Agent commands](#agent-commands-exec-and-the-shared-directory)).
+- Your `SKILL.md` commands are the same in both modes.
+
+## Declaring what the component needs
+
+The component requests access in its `SKILL.md` frontmatter. The request is
+not a grant:
+
+```yaml
+bin:
+  my-cli: scripts/cli.js              # agent-facing commands; see Agent commands
+sandbox:
+  env: [MY_COMPONENT_API_BASE]        # names from the owner's ~/zylos/.env
+  domains: [api.example.com, "*.example.com"]
+  dashboard_api:
+    - action: groups.read
+      scope: own_channel
+  public_web:
+    routes: [/my-component]
+```
+
+| Field | Grants | Host mode |
+|---|---|---|
+| `env` | These `.env` variables are passed in; all others are invisible | Not restricted |
+| `domains` | Outbound hosts; `*.example.com` is supported; a bare `*` is highlighted to the owner | Not restricted |
+| `dashboard_api` | Dashboard API actions; per-channel actions are limited to your own channel. `instance.read` is always granted, so do not request it. Sensitive actions need a second confirmation. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced |
+| `public_web.routes` | Inbound paths forwarded to the component | Same as without the sandbox |
+
+- At install, the owner sees each item on a card, checked by default, and
+  can uncheck any of them. Only checked items are granted. The owner can
+  later allow more, including domains you did not request.
+- On upgrade, the owner confirms only the items the new version adds. In
+  Sandbox mode the owner must also approve an upgrade that changes
+  `lifecycle`, `hooks`, `sandbox.hooks`, `c4`, `http_routes` or `bin`,
+  changes a lifecycle hook script, or includes any hook that runs code (a
+  script under `hooks` or `sandbox.hooks`, `c4.before_send`,
+  `c4.session_start` with an `entry`, `c4.session_start_shards`). Until then
+  the old version keeps running; an approval request expires after 30
+  minutes. Items already granted stay granted, even if the new version no
+  longer requests them. Host mode components also see their new requests.
+- Ask only for what the component uses. A refused item must not break the
+  component's core function; report the missing grant clearly.
+- `dashboard_api` is enforced in Host mode too, so declare it even if you
+  expect Host mode.
+- Some access cannot be requested in `SKILL.md`: extra mounted directories,
+  sending to channels other than your own (`messaging.outboundChannels`),
+  `control.allowActions` (needed for any control), `control.hostedTargets`
+  (controls to a hosted group), auto-upgrade, and turning off the persistent
+  `HOME`. If the component needs one, say so in a "Sandbox" section of its
+  README; the owner sets it in the Dashboard.
+
+## Agent commands: exec and the shared directory
+
+The agent runs every component command through one entry point, in both
+modes:
+
+```bash
+zylos component exec <component> -- <command> [args...]
+```
+
+In Host mode the command runs directly on the host. In Sandbox mode it runs
+inside the component's running service sandbox, with the service's login
+state and grants. In both modes the working directory is the component's
+shared directory, `~/zylos/workspace/share/<component>/`. Core creates it,
+and in Sandbox mode mounts it writable at the same path. Files the agent
+puts there are visible to the running service at once.
+
+### What to write in SKILL.md
+
+Document every command with `zylos component exec`, and tell the agent to use
+the shared directory for files:
+
+````markdown
+## Usage
+
+Always run commands through `zylos component exec`:
+
+```bash
+zylos component exec my-component -- my-cli status
+```
+
+Put input files in `~/zylos/workspace/share/my-component/` and pass only the
+filename. Outputs are written to the same directory. Use a filename that does
+not exist yet for outputs. Delete files there when you no longer need them.
+
+```bash
+cp ~/zylos/workspace/report.pdf ~/zylos/workspace/share/my-component/
+zylos component exec my-component -- my-cli upload --file report.pdf
+zylos component exec my-component -- my-cli download --id <id> --output result.pdf
+# result: ~/zylos/workspace/share/my-component/result.pdf
+```
+````
+
+Do not document `node ~/zylos/.claude/skills/<component>/scripts/...` or
+other direct paths for agent commands. They run on the host, outside the
+sandbox, without any warning. Without exec, a `bin` command either does not
+exist on the host (Sandbox mode creates no host links) or, if another
+component installed a command with the same name, runs that one.
+
+A communication component's `scripts/session-group.js` is a special case.
+Core runs it itself, inside the service sandbox in Sandbox mode, for receive
+routing, sends and scheduled tasks, so the agent rarely needs it. If you
+document it for the agent, declare it in `bin` (for example
+`my-component-session-group: scripts/session-group.js`) and show the exec
+form.
+
+### Make commands work under exec
+
+- **Declare commands in `bin`.** In Sandbox mode, exec maps a `bin` name to
+  that file inside the sandbox and runs it through its shebang line (it makes
+  the file executable if needed). Other names are looked up on the sandbox
+  `PATH`. In Host mode Core links `bin` commands on the host as before.
+  Start each `bin` script with `#!/usr/bin/env node`. A name must match
+  `^[a-z0-9][a-z0-9._-]*$` and must not be `pm2`, `tmux`, `git`, `npm`,
+  `node`, `ps`, `zylos` or `bwrap`.
+- **Ship CLIs as dependencies.** Put a third-party CLI in `package.json`
+  `dependencies` and point `bin` at it, never `npm install -g`:
+
+  ```yaml
+  bin:
+    lark-cli: node_modules/@larksuite/cli/scripts/run.js
+  ```
+
+- **Resolve user files against the working directory.** Inside the sandbox,
+  only the shared directory and your own directories exist; other host paths,
+  including the rest of the workspace, do not. Locate your own files from
+  the code location, not from the working directory:
+
+  ```javascript
+  import path from 'node:path';
+  import { fileURLToPath } from 'node:url';
+
+  const input = path.resolve(process.cwd(), args.file);    // the shared directory under exec
+  const codeDir = path.dirname(fileURLToPath(import.meta.url));
+  const template = path.join(codeDir, '../assets/template.html');
+  ```
+
+- **Do not assume the old Host mode working directory.** Commands used to run
+  in the agent's current directory. They now run in the shared directory in
+  Host mode too. A command that uses relative paths, or acts on the current
+  directory by default, behaves differently. The service started by PM2 is
+  not affected.
+- **Write outputs to the working directory.** Offer an `--output <filename>`
+  option, and do not silently overwrite an existing file.
+- **Do not prompt.** Commands must not wait for interactive input. Piped stdin
+  is forwarded. For a login, print the authorization link and exit; complete
+  the login on a second run. In Sandbox mode, tokens stored in `HOME` persist
+  ([HOME](#home)).
+- **Keep commands short.** In Sandbox mode a command needs the running
+  service: if the service is stopped, exec fails; while it restarts, exec
+  waits up to 10 seconds. A restart or upgrade waits up to 5 seconds for
+  running commands, then stops them.
+- **Leave the shared directory in place.** Never delete or recreate
+  `share/<component>/`. If it is replaced, exec refuses commands (exit 69)
+  until the service restarts. Do not keep state there; use the data
+  directory.
+
+### Output and exit codes
+
+Exec returns the command's stdout, stderr and exit code unchanged. Core's own
+messages go to stderr on separate lines that start with `zylos-exec:`. In
+Sandbox mode, after a non-zero exit Core appends one hint line:
+
+```
+zylos-exec: Put input files in <shared directory> and pass only their filenames.
+```
+
+Exec uses these exit codes for its own failures:
+
+| Code | Meaning |
+|---|---|
+| 69 | The command did not start: the service is stopped or not reachable, the shared directory was replaced, or (in Sandbox mode) the command was not found in the sandbox. Safe to retry |
+| 75 | The component is being upgraded |
+| 125 | Exec itself failed before starting (bad usage, component not installed, invalid `bin` entry) |
+| 126 | The command could not be run (for example, its file could not be made executable) |
+| 127 | The command was not found (Host mode) |
+| 137 | Sandbox mode: the connection to the service dropped before the exit status arrived. The command may have partly run; check before retrying |
+
+Exec adds no hint after 69 and 75. Avoid 69, 75 and 125 to 127 as your own
+exit codes, and do not print lines starting with `zylos-exec:`. A command
+killed by a signal exits with 128 + the signal number, so 137 can also mean
+the command was killed with `SIGKILL`.
 
 ## What the component sees
 
 | Path inside the sandbox | What it is | Access |
 |---|---|---|
-| `/zylos/component` (also `/zylos/.claude/skills/<name>`) | Your installed code | read-only |
-| `/zylos/data` (also `/zylos/components/<name>`) | Your data directory, `~/zylos/components/<name>` on the host | read-write |
-| `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox C4 clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-receive-options.json`) | read-only |
-| `/home/component` (`HOME`) | Temporary by default. The sandbox discards its contents on exit unless the owner enables `persistentHome`. | read-write |
-| `/tmp` | Fresh tmpfs | read-write |
-| Other paths, including `/` and other directories under `/zylos` | Sandbox root outside the writable mounts | read-only |
-| `/usr`, `/bin`, `/lib*`, `/etc/ssl/certs` | System files | read-only |
+| `/zylos/component` (also `/zylos/.claude/skills/<name>`) | Your installed code and dependencies | read-only |
+| `/zylos/data` (also `/zylos/components/<name>`) | Your data directory, `~/zylos/components/<name>/` on the host | read-write |
+| `/home/component` (`HOME`) | `~/zylos/components/<name>/sandbox-home/` on the host; persistent by default ([HOME](#home)) | read-write |
+| `~/zylos/workspace/share/<name>/` (same path as on the host) | Shared directory; working directory of exec commands | read-write |
+| `/tmp` | Private, memory-backed; lost when the sandbox exits (for the service sandbox, when the service stops) | read-write |
+| `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-owner-notice.js`, `upgrade-request.js`, `c4-receive-options.json`) | read-only |
+| `/zylos/.env`, `/zylos/environment.json` | Generated by Core: the granted variables, the proxy variables, `NODE_USE_ENV_PROXY`, `NO_PROXY`, `ZYLOS_COMPONENT`, `ZYLOS_SKILL_DIR` and `ZYLOS_DATA_DIR` ([Environment](#environment)); not the host's `.env` | read-only |
+| `/zylos/runtime/bin/node` | The Node.js that Core uses | read-only |
+| `/zylos/sock/` | Core's sockets for this run, including `dashboard.sock` ([Dashboard API](#dashboard-api)) | read-only |
+| `/usr`, `/bin`, `/sbin`, `/lib*`, `/etc/ssl/certs` | System files | read-only |
+| Everything else, including `/` | Sandbox root | read-only |
 
-The working directory is `/zylos/component`. Nothing else from the host is
-mounted: not `~/zylos/.env`, not `~/zylos/.zylos/config.json`, not `c4.db`, not
-other components, and no `/etc` files apart from the CA certificates. An owner
-can add extra read-only or read-write mounts to the profile, but a component
-must not depend on them.
+Nothing else from the host is mounted: not the host's `~/zylos/.env`, not
+`~/zylos/.zylos/config.json`, not `c4.db`, not memory, not the rest of the
+workspace, not other components, not `~/.ssh`, and not the Docker or PM2
+sockets. From `/etc` only `/etc/ssl/certs` is mounted, so there is no
+`/etc/resolv.conf`, `/etc/hosts`, `/etc/passwd` or `/etc/localtime`. The
+owner can add extra directories in the Dashboard, but a component must not
+depend on them.
+
+The service's working directory is `/zylos/component`. Exec commands run in
+the shared directory; `send.js` runs in `/zylos/component`.
 
 ## Paths
 
@@ -56,30 +309,39 @@ const c4Receive = path.join(zylosDir, '.claude/skills/comm-bridge/scripts/c4-rec
 ```
 
 The scaffold's `src/lib/config.js`, `src/lib/c4.js` and `hooks/*.js` already do
-this. A path built as `path.join(HOME, 'zylos', ...)` points inside the
-component's own home and misses its configuration.
+this. In the sandbox, a path built as `path.join(HOME, 'zylos', ...)` points
+inside the component's own home and misses its configuration.
 
-By default, `$HOME` is writable and temporary. The sandbox clears it when
-the run ends. Keep settings and other persistent files in `dataDir`. If a
-tool must keep files in `$HOME` across runs, ask the owner to enable
-`persistentHome`. With the default temporary home, Core mounts a read-only
-`$HOME/README-TEMPORARY`. Tools that clean `$HOME` must skip this file.
-Changing it fails with `EROFS`, and removing it fails with `EBUSY` because
-it is a mount point.
-
-By default, write only to the data directory, `/tmp` or `$HOME`. Writing to
-the read-only root fails with `EROFS` (read-only file system). Surface the
-error and move the write to the data directory for persistent files or
-`/tmp` for scratch files.
-
-- Never write into your code directory; it is read-only. Logs, caches and
-  state go under the data directory, scratch files under `/tmp`.
+- Never write into your code directory; it is read-only. Writing there, or
+  anywhere on the read-only root, fails with `EROFS`. Logs, caches and state
+  go under the data directory, scratch files under `/tmp`.
 - Core writes the service's stdout and stderr to
-  `~/zylos/components/<name>/logs/` in both modes.
+  `~/zylos/components/<name>/logs/` in Sandbox mode, and in Host mode when
+  it starts the service from `SKILL.md` `lifecycle.service`. A component
+  whose own `ecosystem.config.cjs` sets other log files gets those in Host
+  mode.
+
+## HOME
+
+In Sandbox mode `HOME` is `/home/component`, stored on the host at
+`~/zylos/components/<name>/sandbox-home/`. It persists across restarts and
+upgrades by default, so CLI login tokens, config and caches kept in `HOME`
+survive. Uninstall keeps it, like the rest of the data directory, unless
+the owner removes the data directory (`zylos uninstall <name> --purge`, or
+answering yes when asked).
+
+- The owner can turn persistence off in the Dashboard. `HOME` then starts
+  empty and is lost when the sandbox exits. Keep anything the component
+  cannot rebuild (its own settings, state) in the data directory, not in
+  `HOME`.
+- `sandbox-home/` is inside your data directory, so the component also sees
+  it at `/zylos/data/sandbox-home`. Code and hooks that list, clean or
+  migrate the data directory must leave it alone.
+- In Host mode `HOME` is the user's home. Do not build Zylos paths from it.
 
 ## Configuration and secrets
 
-Your own `config.json` in the data directory works the same in both places,
+Your own `config.json` in the data directory works the same in both modes,
 including secrets collected through `config.required` and the configure hook.
 That is the place for anything the component needs.
 
@@ -89,8 +351,9 @@ read failure the way Core does: assume the strict case. For controls that
 means always passing `--group` (see
 [agent-notifications.md](./agent-notifications.md#controls-must-name-their-target-session)).
 
-A value that lives in the owner's `~/zylos/.env` reaches the sandbox only as an
-environment variable the owner allowed (`env` below).
+A value that lives in the owner's `~/zylos/.env` reaches the sandbox only if
+the owner granted it (`env`), as an environment variable and in the generated
+`$ZYLOS_DIR/.env`.
 
 ## Environment
 
@@ -98,89 +361,151 @@ The sandbox does not inherit the host environment. The process gets:
 
 - `ZYLOS_DIR=/zylos`, `ZYLOS_COMPONENT=<name>`, `ZYLOS_SKILL_DIR=/zylos/component`,
   `ZYLOS_DATA_DIR=/zylos/data`, `HOME=/home/component`,
-  `PATH=/zylos/runtime/bin:/usr/bin:/bin`;
+  `PATH=/zylos/runtime/bin:/usr/bin:/bin`, `LC_ALL=C`;
 - the proxy settings: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (and lowercase)
   set to `http://127.0.0.1:18080`, `NODE_USE_ENV_PROXY=1`,
   `NO_PROXY=localhost,127.0.0.1`;
-- the variables the owner allowed in the profile (`env.allowNames`), depending
-  on what runs:
+- the granted `env` variables, depending on what runs:
 
-| What runs | Allowed variables |
+| What runs | Granted variables |
 |---|---|
-| Dependency install (`npm install` in the staging directory) | None |
+| Dependency install (`npm ci` or `npm install` in the staging directory; [details](#lifecycle-hooks-and-dependency-install)) | None |
 | C4 hooks (hook scripts the component declares and the owner approves, such as `session_start` and `before_send`) | None |
 | The service, and commands run through `zylos component exec` | Values as of when the service started |
 | Lifecycle hooks (`configure`, `post-install`, `pre-upgrade`, `post-upgrade`, `rollback`) | Values as of when the hook starts |
 
-Core takes each allowed value from the owner's `~/zylos/.env`, falling back to
-the environment Core itself inherited. A value missing from both is absent,
-for example one the owner has not yet approved or filled in during a first
-install, so code and hooks must handle a missing value. A changed value
-reaches the service and exec commands after the service restarts.
+Core takes each granted value from the owner's `~/zylos/.env`, falling back
+to the environment Core itself inherited. A value missing from both is
+absent, for example one the owner has not yet approved or filled in during a
+first install, so code and hooks must handle a missing value. Exec commands
+share the service's values; a changed value reaches them after the service
+restarts. C4 hooks get no `env` variables: read what they need from the data
+directory.
 
-Core starts `lifecycle.service.entry` itself. A sandboxed component's
-`ecosystem.config.cjs` is not used, so do not rely on `env`, `args` or `cwd`
-set there.
+Nothing else is set: there is no `NODE_ENV`, no `LANG`, no `TZ` and no
+`USER`. Code that needs one of them must default it.
+
+Core starts `lifecycle.service.entry` itself, with its own Node.js
+(`node <entry>`), so the entry must be a Node.js script. A sandboxed
+component's `ecosystem.config.cjs` is not used, so do not rely on `env` (for
+example `NODE_ENV=production`), `args` or `cwd` set there.
+
+When Core stops or restarts a sandboxed service, it first waits for running
+exec commands, then sends `SIGTERM`, and kills the sandbox about 5 seconds
+after the stop began. Finish shutdown (flush state, close connections) well
+within that time.
 
 ## Network
 
 There is no direct network. Outbound HTTP and HTTPS go through Core's proxy at
-`127.0.0.1:18080`, and only to domains the owner allowed:
+`127.0.0.1:18080`, and only to domains the owner granted. Core checks the
+domain and resolves it on the host:
 
 - A rule is an exact host (`api.example.com`), `*.example.com` (subdomains
   only; it does not match `example.com` itself) or `*`.
-- Hosts that resolve to private, loopback or link-local addresses are refused
-  (`NON_PUBLIC_ADDRESS`), whatever the rules say.
-- A refused HTTPS request ends with a bare `403 Forbidden` on the proxy
-  `CONNECT`; a refused plain-HTTP request gets `403` with
-  `{"code":"SANDBOX_PERMISSION_DENIED"}`. Both are recorded for the owner
-  (`zylos sandbox denied`).
+- `localhost`, `*.localhost`, and hosts that resolve to private, loopback or
+  link-local addresses are refused (`NON_PUBLIC_ADDRESS`), whatever the
+  rules say. The owner cannot allow them. The one exception: when the owner
+  routes the sandbox through an upstream proxy and turns on
+  `network.proxyResolve`, that proxy resolves the listed names and Core does
+  not see the address.
+- A refused HTTPS request ends with a bare status on the proxy `CONNECT`; a
+  plain-HTTP request gets the status with a JSON body such as
+  `{"code":"SANDBOX_PERMISSION_DENIED"}`:
+
+  | Status | Code | Meaning |
+  |---|---|---|
+  | `403` | `SANDBOX_PERMISSION_DENIED` | The domain is not granted. The owner can allow it in the Dashboard |
+  | `403` | `NON_PUBLIC_ADDRESS` | Local or private address; cannot be allowed |
+  | `429` | | Too many requests at once from this component; retry with backoff |
+  | `502` | `DNS_RESOLUTION_FAILED`, other | The name did not resolve, or the connection failed |
+
+  Refusals appear in `zylos sandbox denied`, DNS failures in
+  `zylos sandbox network-errors`.
 
 Node's built-in `fetch` and `http(s)` use the proxy because
-`NODE_USE_ENV_PROXY=1` is set (Core requires Node.js 22.21+ or 24.5+ for the
-sandbox). A library that ignores the proxy variables (some WebSocket clients,
-raw `net` sockets) must be given the proxy explicitly, or its connections fail.
+`NODE_USE_ENV_PROXY=1` is set (Core requires Node.js 22.21+, 24.5+ or 25+
+for the sandbox). A library that ignores the proxy variables (some WebSocket
+clients, raw `net` sockets) must be given the proxy explicitly, or its
+connections fail.
 
-Host services cannot be reached from the sandbox, including host
-`localhost` ports, Caddy, and other components. A port the component
-listens on stays inside the sandbox.
+Host services cannot be reached from the sandbox, including host `localhost`
+ports, Caddy, and other components. A port the component listens on stays
+inside the sandbox.
 
-Programs that other components install on the host are not there either,
-for example `~/zylos/bin/transcribe` from voice-asr. A component that looks
-for such a program finds it missing and must behave as if that feature is
-not installed (for voice messages: tell the sender to send text). Voice
-transcription for sandboxed components is tracked in
-[zylos-core#2240](https://github.com/zylos-ai/zylos-core/issues/2240).
+### Public web routes
 
 To serve a public web route from a sandboxed component, declare it in
-`SKILL.md` under `http_routes` with `path: /<component-name>/*`. Request
+`SKILL.md` under `http_routes` with `path: /<component-name>/*`, and request
 the route prefix (for example, `/my-component`) in
-`sandbox.public_web.routes` in the same file. The installation preview
-shows the request to the owner. The owner grants the route in Dashboard's
-Public Web (`publicWeb`) sandbox settings. Routes requested by a new version
-appear in upgrade approval. After the component restarts with the grant, Caddy
-forwards authorized requests into the sandbox through Core.
+`sandbox.public_web.routes`. The owner approves it on the install card,
+upgrade approval, or later in the Dashboard. Once the component runs with the
+grant, Caddy forwards requests on that route into the sandbox through Core.
 
 Public routes must be at `/<component-name>` or below it and must avoid
-Core's reserved paths and overlaps with other components' routes. All authorized
-routes for a component must use the same listening port inside the sandbox.
-Routes without an owner grant are unavailable through Caddy.
+Core's reserved paths and overlaps with other components' routes. All
+granted routes for a component must use the same listening port inside the
+sandbox. Routes without a grant are not forwarded.
 
-The Dashboard API is available read-only at `http://127.0.0.1:18765` for the
-actions the owner granted (`dashboard_api` below).
+### Dashboard API
+
+The Dashboard API serves the actions the owner granted (`dashboard_api`), in
+both modes. Reach it through the Unix socket `$ZYLOS_DIR/sock/dashboard.sock`
+and send the header `X-Zylos-Component: <name>` (Core sets
+`ZYLOS_COMPONENT` to the name). That path exists in both modes:
+
+- Host mode: Core applies the grants of the component the header names.
+- Sandbox mode: the socket belongs to the sandbox gateway, which identifies
+  the component itself and replaces the header.
+
+Inside the sandbox `http://127.0.0.1:18765` reaches the same socket. That
+port exists only in the sandbox; do not use it on the host.
 
 ## C4 inside the sandbox
 
 The C4 clients are at the usual path under `ZYLOS_DIR`, so code that resolves
-them as above needs no change. They forward to Core on the host, which applies
-these limits:
+them as above needs no change. They are for your component's code; the agent
+never runs them (it sends with the host's `c4-send.js`, and Core then runs
+your `scripts/send.js`; see [Outbound attachments](#outbound-attachments)).
+They forward to Core on the host, which acts only as this component and
+applies these limits:
 
 | Client | What works | What is refused or ignored |
 |---|---|---|
 | `c4-receive.js` | Your own channel (`--channel <name>`, or no channel with `--no-reply`); `--endpoint`, `--content`, `--priority`, `--no-reply`, `--require-idle`, `--json` | Another channel or `--core-source`: `CROSS_CHANNEL_FORBIDDEN`. `--session-group` is dropped: Core asks your `scripts/session-group.js` for the endpoint's group, so it must match what the receiver would pass |
 | `c4-send.js` | Your own channel, if the profile's `messaging.outboundChannels` includes it (the default) | Any other channel: `CROSS_CHANNEL_FORBIDDEN` |
 | `c4-db.js` | `namespace get\|ensure <own component>` and `session-group <own component> [--session-group <local group>]`, with `--json`. No profile permission needed. Output and exit codes are the host's. Lookups count against the component's host requests (8 running, 16 queued; more fail with `SANDBOX_RPC_LIMIT`) | Another component: `CROSS_CHANNEL_FORBIDDEN`. `namespace register` and every other command: `INVALID_ARGS` before any request. The database file is not mounted |
-| `c4-control.js` | `enqueue --content <text> --group <own group>` with `--no-ack-suffix` or `--ack-deadline <1-3600>`, and `--json`. Needs the owner's grant: profile `control.allowActions` contains `enqueue` (empty by default) | `get`, `ack`, `expire` and the host-only options: `INVALID_ARGS` before any request. `--priority` is accepted and ignored (always 3). A group that is not yours: `CROSS_CHANNEL_FORBIDDEN` |
+| `c4-control.js` | `enqueue --content <text> --group <own group>` with `--no-ack-suffix` or `--ack-deadline <1-3600>`, and `--json`. Needs the owner's grant: profile `control.allowActions` contains `enqueue` (empty by default) | `get`, `ack`, `expire`, the host-only options and an empty `--content`: `INVALID_ARGS` before any request. `--priority` is accepted and ignored (always 3). A group that is not yours: `CROSS_CHANNEL_FORBIDDEN` |
+| `c4-owner-notice.js` | Text on stdin, no arguments (at most 64 KiB): Core sends it to the owner's alert target (`alert_target`), headed "Component notice from <name>". No grant needed. Also available on the host | Arguments, empty text or a TTY stdin: `INVALID_ARGS`. On failure it prints the code to stderr and exits 1 |
+| `upgrade-request.js` | No arguments: asks Core to upgrade this component. Prints `{"ok":true,"name":...,"opId":...,"phase":"preparing"}`. Needs the owner's auto-upgrade grant. Also available on the host | Without the grant: `AUTO_UPGRADE_DISABLED`. Prints `{"ok":false,"code":...}` and exits 1 |
+
+"Own group" for a control means, in multi-session mode: a full group name in
+your component's namespace, not `origin`, that already has a session record.
+A group currently hosted by another group is refused unless the owner lists
+it in the profile's `control.hostedTargets`; the control then goes to the
+hosting group. A conversation whose session has never been created cannot
+receive a sandbox control yet; send an ordinary message instead. In
+single-session mode, `origin` and any group in your namespace are accepted,
+and the control goes to `origin`. Always pass the full group name. Get it
+with the lookup in [communication.md](./communication.md#full-group-names);
+it runs unchanged in the sandbox. The result does not change, so look it up once and keep it.
+
+When the host refuses a request, the client exits 1. Without `--json` it
+prints `Sandbox host request failed (<status> <code>)` (or
+`Error [<code>]: ...` from `c4-control.js` and `c4-db.js`); with `--json`,
+`c4-receive.js`, `c4-control.js` and `c4-db.js` print
+`{"ok":false,"error":{"code":...}}`. Log the code.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `SANDBOX_PERMISSION_DENIED` | The profile does not grant this (domain, `control` enqueue, outbound channel, Dashboard action) | Document the grant the owner must give; do not retry in a loop |
+| `CROSS_CHANNEL_FORBIDDEN` | Another component's channel or group, `origin` (multi-session mode), a group with no session yet, or a hosted group not in `control.hostedTargets` | Fix the target; use an ordinary message or `c4-owner-notice.js` for `origin`-type notices |
+| `CONTROL_ACTION_FORBIDDEN` | Control content that is only whitespace or starts with `[KEYSTROKE]` | Send plain notices only |
+| `INVALID_ARGS` | An option the sandbox client does not accept, or a bad value | Pass only the options listed above |
+| `ACK_DEADLINE_REQUIRED` | A control keeps the ack suffix without `--ack-deadline` | Pass `--ack-deadline` or `--no-ack-suffix` |
+| `SANDBOX_POLICY_CHANGED` | The owner withdrew the grant while the request was running | Same as `SANDBOX_PERMISSION_DENIED` |
+| `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | This run is being stopped, or Core can no longer verify it | Stop calling C4; Core restarts or stops the component |
+| `SANDBOX_GATEWAY_UNAVAILABLE`, `SANDBOX_RPC_LIMIT`, `SANDBOX_RPC_FAILED` | Core's gateway is down, busy, or the host command failed | Retry later with backoff |
 
 ### Inbound attachments
 
@@ -193,106 +518,137 @@ path. Core translates only:
 - `---- file:` and `---- image:` entries after the last `</current-message>`
   closing tag, as `formatMessage()` in the scaffold writes them;
 - paths under this component's own `/zylos/data/` or
-  `/zylos/components/<name>/`, that resolve to a regular file under `media/`
+  `/zylos/components/<name>/` that resolve to a regular file under `media/`
   (no symlinks, no hard links).
 
 Put the user's text between `<current-message>` and `</current-message>` and
 the attachment entries after it. A message without the closing tag is passed
 through unchanged and its attachment paths stay unreadable for the agent; no
-error is reported.
+error is reported. Save each attachment as a regular file anywhere under
+`media/` (subdirectories are fine); a symlink or hard link is not
+translated.
 
-"Own group" for a control means: a full group name in your component's
-namespace, not `origin`, that already has a session record, and that is not
-currently hosted by another group. A conversation whose session has never been
-created cannot receive a sandbox control yet; send an ordinary message
-instead. Get the full group name with the lookup in
-[communication.md](./communication.md#full-group-names); it runs unchanged in
-the sandbox. The result does not change, so look it up once and keep it.
+### Outbound attachments
 
-When the host refuses a request, the client exits 1. Without `--json` it
-prints `Sandbox host request failed (<status> <code>)` (or
-`Error [<code>]: ...` from `c4-control.js` and `c4-db.js`); with `--json`,
-`c4-receive.js`, `c4-control.js` and `c4-db.js` print
-`{"ok":false,"error":{"code":...}}`. Log the code.
+The agent does not run `send.js`; it sends with the host's `c4-send.js`, and
+Core runs your `send.js`. When the agent sends a file, Core checks it on the
+host, copies it into `.c4-outbound/<id>/` under your data directory, and
+gives `send.js` the path inside the sandbox. Core deletes the copy after sending. In Sandbox mode
+`send.js` runs inside the running service sandbox through the exec bridge, in
+`/zylos/component`, with the service's `env` values:
 
-| Code | Meaning | What to do |
-|---|---|---|
-| `SANDBOX_PERMISSION_DENIED` | The profile does not grant this (domain, `control` enqueue, outbound channel, Dashboard action) | Document the grant the owner must give; do not retry in a loop |
-| `CROSS_CHANNEL_FORBIDDEN` | Another component's channel or group, `origin`, or a group with no session yet | Fix the target; use an ordinary message for `origin`-type notices |
-| `CONTROL_ACTION_FORBIDDEN` | Empty control content or content starting with `[KEYSTROKE]` | Send plain notices only |
-| `INVALID_ARGS` | An option the sandbox client does not accept, or a bad value | Pass only the options listed above |
-| `ACK_DEADLINE_REQUIRED` | A control keeps the ack suffix without `--ack-deadline` | Pass `--ack-deadline` or `--no-ack-suffix` |
-| `SANDBOX_POLICY_CHANGED` | The owner withdrew the grant while the request was running | Same as `SANDBOX_PERMISSION_DENIED` |
-| `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | This run is being stopped, or Core can no longer verify it | Stop calling C4; Core restarts or stops the component |
-| `SANDBOX_GATEWAY_UNAVAILABLE`, `SANDBOX_RPC_LIMIT`, `SANDBOX_RPC_FAILED` | Core's gateway is down, busy, or the host command failed | Retry later with backoff |
+- read attachments from the path in the packet; do not assume a host path;
+- do not move, keep or clean `.c4-outbound/`; Core manages it;
+- sending fails while the service is stopped, so report a failed send with a
+  non-zero exit.
 
-## Declaring what the component needs
+## Lifecycle hooks and dependency install
 
-The profile (`~/zylos/sandbox/profiles/components/<name>.json`) belongs to the
-owner. A component asks for access in its `SKILL.md` frontmatter:
+In Sandbox mode, `configure`, `post-install`, `pre-upgrade`, `post-upgrade`,
+`rollback` and `pre-uninstall` run in a temporary sandbox with the same
+mounts as the service, and the granted variables as of when the hook starts
+([Environment](#environment)). C4 hooks also run in a temporary sandbox with
+the same mounts, but with no `env` variables.
 
-```yaml
-sandbox:
-  env: [MY_COMPONENT_API_BASE]        # names from the owner's ~/zylos/.env
-  domains: [api.example.com, "*.example.com"]
-  dashboard_api:
-    - instance.read
-    - action: groups.read
-      scope: own_channel
-  public_web:
-    routes: [/my-component]
-```
+- The `zylos` command is not usable there (a `zylos` file may exist under
+  `/usr/bin`, but it cannot reach Core). Never run it from a hook, for
+  example `zylos --version` to check the Core version. Declare the minimum
+  Core version in `SKILL.md` `engines.zylos` instead
+  ([COMPONENT-SPEC.md 3.1.1](../COMPONENT-SPEC.md#311-minimum-core-version-engineszylos)).
+  Core checks that field from 1.3.0 on; older Core ignores it. A component
+  whose `SKILL.md` tells the agent to use `zylos component exec` needs a
+  Core that has exec, so declare at least the Core release that introduces
+  the component sandbox there.
+- `pre-upgrade` runs from the staged new version mounted at
+  `/zylos/component`.
+- `rollback` is the new version's hook. It runs only when `post-upgrade`
+  fails or the upgraded service does not stay up, before Core restores the
+  old version.
+- Time limits: `configure` 30 seconds; `pre-upgrade`, `post-upgrade` and
+  `rollback` 60 seconds each. After an upgrade the service must keep running
+  for 5 seconds within 30 seconds, or the upgrade is rolled back.
+- The hook rules in [COMPONENT-SPEC.md](../COMPONENT-SPEC.md#5-hooks-specification)
+  apply unchanged.
 
-- At install these are shown to the owner as requests, not granted. On a
-  sandboxed upgrade, requests the new version adds go into the owner's upgrade
-  approval.
-- Ask only for what the component uses. A request the owner refuses must not
-  break the component's core function; report the missing grant clearly.
-- Some access cannot be requested in `SKILL.md`: `control.allowActions`
-  (needed for any control), `messaging.outboundChannels` beyond your own
-  channel, extra mounts and `persistentHome`. If the component needs one, say
-  so in a "Sandbox" section of its README; the owner sets it in the Dashboard.
+Dependencies are installed in a separate temporary sandbox before any hook:
 
-## Lifecycle hooks
-
-`configure`, `post-install`, `pre-upgrade`, `post-upgrade`, `rollback` and
-`pre-uninstall` run in a temporary sandbox with the same mounts as the
-service, and the allowed variables as of when the hook starts
-([Environment](#environment)). The `zylos` command does not exist there:
-never run it from a hook, for example `zylos --version` to check the Core
-version. Declare the minimum Core version in `SKILL.md` `engines.zylos`
-instead ([COMPONENT-SPEC.md 3.1.1](../COMPONENT-SPEC.md#311-minimum-core-version-engineszylos)). `pre-upgrade` runs from the staged new version mounted at
-`/zylos/component`. Dependencies are installed in a separate step that can
-reach only the npm registry, so install scripts must not download anything
-else. The hook rules in [COMPONENT-SPEC.md](../COMPONENT-SPEC.md#5-hooks-specification)
-apply unchanged.
+- Core runs `npm ci` when the package has a `package-lock.json`, otherwise
+  `npm install --no-package-lock`, always with `--omit=dev`, within 300
+  seconds. Put everything the component needs at run time in
+  `dependencies`.
+- It mounts only the staging directory (writable, the working directory).
+  `HOME` and the npm cache are in `/tmp`. There is no data directory, no
+  persistent `HOME`, no shared directory and no `env` variable.
+- Network reaches only Core's npm registry and the domains the owner
+  granted. A package whose install script downloads from elsewhere (for
+  example native binaries from GitHub) fails unless you either list those
+  hosts in `domains` or bundle the files in the published package.
+- Install scripts must not prompt.
+- After install the staging directory becomes the code directory, so do not
+  record absolute paths during install.
 
 ## Do not detect the sandbox
 
-Core sets no marker for it, and the `ZYLOS_COMPONENT` / `ZYLOS_*_DIR`
-variables also appear in host-run hooks. Do not branch on `HOME`, on `/zylos`
-existing, or on a failed host read. Instead write the one behavior that is
-right in both places:
+Core sets no marker for it. `ZYLOS_COMPONENT` is also set for host services,
+and `ZYLOS_COMPONENT` / `ZYLOS_*_DIR` for the host-run `configure` and
+`pre-uninstall` hooks, while other host-run hooks get none of them. Do not
+branch on these variables, on `HOME`, on `/zylos` existing, or on a failed
+host read. Instead write the one behavior that is
+right in both modes:
 
 - resolve paths from `ZYLOS_DIR`;
+- resolve user files against the working directory, your own files from the
+  code location;
 - pass `c4-control.js` only the options the sandbox accepts (they mean the same
   on the host), and do not depend on `c4-control.js get`;
+- reach the Dashboard API through `$ZYLOS_DIR/sock/dashboard.sock`;
 - treat an unreadable Core file as the strict case, the way Core does;
 - handle a refused request by logging its code.
 
+## Known limits
+
+- **Symlinks in writable directories.** The agent reads and writes the
+  shared directory on the host, and Core does not stop it from following
+  symlinks there. Never create symlinks in the shared directory, the data
+  directory (including `media/`) or `HOME`; write regular files.
+- **Programs from other components.** Programs that other components install
+  on the host are not in the sandbox, for example `~/zylos/bin/transcribe`
+  from voice-asr. A component that looks for such a program finds it missing
+  and must behave as if that feature is not installed (for voice messages:
+  tell the sender to send text). Components already installed in Host mode
+  keep it; an owner who needs it can move the component back to the host.
+  Voice transcription for sandboxed components is tracked in
+  [zylos-core#2240](https://github.com/zylos-ai/zylos-core/issues/2240).
+- **Files left in the shared directory** stay readable by the running
+  service until someone deletes them. Do not treat them as private, and do
+  not rely on them staying there.
+- **Resources.** v1 limits only time, not CPU or memory.
+
 ## Testing
 
-On a test instance, not a production one (Linux with bubblewrap and user
-namespaces, Node.js 22.21+ or 24.5+):
+On a test instance, not a production one (Linux with bubblewrap and
+unprivileged user namespaces, Node.js 22.21+, 24.5+ or 25+):
 
 ```bash
-zylos add <name> --sandbox          # shows the profile; approve it
-zylos sandbox enable <name>         # or sandbox an installed component (restarts it)
+zylos add <name> --sandbox           # Sandbox mode; review the preview
+zylos add <name> --sandbox --approve <digest>   # install what the preview showed
+zylos list                           # shows each component's install mode
+zylos component exec <name> -- <bin-command> ...   # each documented command
 zylos sandbox status
-zylos sandbox profile <name>
-zylos sandbox denied                # requests the sandbox refused
-zylos sandbox disable <name>        # back to the host
+zylos sandbox profile <name>         # what was granted
+zylos sandbox denied                 # requests the sandbox refused
+zylos sandbox network-errors         # DNS failures
 ```
+
+Other owner commands you may need while testing: `zylos sandbox disable
+<name>` and `zylos sandbox enable <name>` (move to the host and back),
+`zylos sandbox upgrade-status <name>` and `zylos sandbox upgrade-approve
+<name> <opId> [--decline <id>]...` (sandboxed upgrades), and
+`zylos sandbox grant <id>` (allow a refused request).
+
+Then install it in Host mode (`zylos add <name> --host` on a clean instance,
+or move it back to the host in the Dashboard) and run the same commands.
+Without flags, `zylos add <name>` must pick the mode you expect.
 
 Read the service logs in `~/zylos/components/<name>/logs/`.
 
@@ -300,8 +656,18 @@ Read the service logs in `~/zylos/components/<name>/logs/`.
 
 - No path in code or hooks is built from `HOME` or `os.homedir()` without
   `ZYLOS_DIR` first.
-- The component runs with the sandbox enabled and disabled; in both, it reads
-  its config, writes its data, and its C4 calls succeed.
+- The component works in Sandbox mode and in Host mode; in both, it reads its
+  config, writes its data, and its C4 calls succeed.
+- Every agent command in `SKILL.md` is a `bin` entry written as
+  `zylos component exec <name> -- ...`; file arguments are filenames in
+  `~/zylos/workspace/share/<name>/`, and outputs land there.
+- Commands work with the shared directory as the working directory, do not
+  prompt, and do not use exec's exit codes (69, 75, 125 to 127) for their own
+  errors.
+- Inbound attachments are regular files under `media/`, listed after
+  `</current-message>`; the agent can open them in Sandbox mode.
+- Install and hooks need no network beyond the npm registry and the granted
+  domains, and never call `zylos`.
 - `zylos sandbox denied` shows nothing the component needs for its core
   function; every refusal it does show is documented as an optional grant.
 - Every access the component needs is in `SKILL.md` `sandbox:`, or, where

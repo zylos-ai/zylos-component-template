@@ -94,7 +94,7 @@ Read the type-specific guide:
 - **Communication**: See [references/communication.md](./references/communication.md) — C4 bridge integration, message format, owner binding, group context. Also see [references/channel-standards.md](./references/channel-standards.md) — security pitfalls, coding standards, and pre-commit checklist
 - **Capability / Utility**: See [references/capability.md](./references/capability.md) — service pattern, CLI tool pattern
 - **Provider**: See [COMPONENT-SPEC §3.2](./COMPONENT-SPEC.md#32-speech-provider-protocol-v1). Install on the host only.
-- **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
+- **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
 
 ### Step 6: Update SKILL.md
 
@@ -348,8 +348,8 @@ import fs from 'fs';
 import path from 'path';
 
 const LOG_PREFIX = '[<component>]';
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/<component>');
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const DATA_DIR = path.join(ZYLOS_DIR, 'components/<component>');
 const configPath = path.join(DATA_DIR, 'config.json');
 
 console.log(`${LOG_PREFIX} Running post-upgrade migrations...`);

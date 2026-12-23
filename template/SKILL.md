@@ -40,8 +40,17 @@ lifecycle:
 #     target: localhost:3000
 #     strip_prefix: /{{COMPONENT_NAME}}
 
-# Component sandbox (Core 1.1.0+): access to request from the owner when the
-# component runs sandboxed. Requests are shown at install, never auto-granted.
+# Commands the agent runs: name -> script path relative to this directory.
+# The agent runs them as `zylos component exec {{COMPONENT_NAME}} -- <name> ...`
+# in both modes. Names match ^[a-z0-9][a-z0-9._-]*$ and must not be pm2, tmux,
+# git, npm, node, ps, zylos or bwrap. Start each script with
+# `#!/usr/bin/env node`. See references/sandbox.md in zylos-component-template.
+# bin:
+#   {{COMPONENT_NAME}}-cli: scripts/cli.js
+#   {{COMPONENT_NAME}}-session-group: scripts/session-group.js   # communication only
+
+# Component sandbox: access to request from the owner when the component runs
+# sandboxed. Requests are shown at install, never auto-granted.
 # Ask only for what the component uses. See references/sandbox.md in
 # zylos-component-template.
 # sandbox:
@@ -86,7 +95,11 @@ dependencies: []
 # Example usage commands here
 ```
 
-Run `node ~/zylos/.claude/skills/{{COMPONENT_NAME}}/scripts/<script>.js --help` for all options.
+Always run commands through `zylos component exec`. Put input files in
+`~/zylos/workspace/share/{{COMPONENT_NAME}}/` and pass only the filename;
+outputs are written there.
+
+Run `zylos component exec {{COMPONENT_NAME}} -- {{COMPONENT_NAME}}-cli --help` for all options.
 
 <!-- Communication components only (delete for other types). -->
 ## Sending Files
@@ -104,10 +117,12 @@ attachments together with the message text.
 | Private chat | `dm-<id>` | `dm-12345` |
 | Group | `group-<chat id>` | `group-67890` |
 
-Look up the group for a reply endpoint (empty output means the overall group;
-exits 1 on an invalid endpoint):
+Core runs scripts/session-group.js itself for routing, sends and scheduled
+tasks, so the agent rarely needs it. To look up the group for a reply
+endpoint (empty output means the overall group; exits 1 on an invalid
+endpoint):
 
 ```bash
-node ~/zylos/.claude/skills/{{COMPONENT_NAME}}/scripts/session-group.js "<endpoint>"
+zylos component exec {{COMPONENT_NAME}} -- {{COMPONENT_NAME}}-session-group "<endpoint>"
 ```
 -->

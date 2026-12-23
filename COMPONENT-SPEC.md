@@ -72,7 +72,7 @@ This document defines the development specification for Zylos components, based 
 3. **Secrets in config.json**: `~/zylos/components/<component>/config.json` (mark `sensitive: true` in SKILL.md)
 4. **Code can be overwritten on upgrade, data is preserved**
 5. **Tests never ship**: zylos installs from the GitHub source archive, and `.gitattributes` `export-ignore` keeps `test/` (and any `__tests__/`, `*.test.js`) out of it, so fake tokens and mock binaries in fixtures never reach users' security scanners. Runtime code must not read anything under `test/`
-6. **Paths from `ZYLOS_DIR`**: resolve `~/zylos` as `process.env.ZYLOS_DIR` with a `~/zylos` fallback, never from `HOME` alone. In the Core 1.1.0 component sandbox the code is mounted read-only at `/zylos/component`, the data directory read-write at `/zylos/data` (both also under their usual names below `/zylos`), and nothing else from the host; see [references/sandbox.md](./references/sandbox.md)
+6. **Paths from `ZYLOS_DIR`**: resolve `~/zylos` as `process.env.ZYLOS_DIR` with a `~/zylos` fallback, never from `HOME` alone. In the component sandbox the code is mounted read-only at `/zylos/component`, the data directory read-write at `/zylos/data` (both also under their usual names below `/zylos`), and nothing else from the host; see [references/sandbox.md](./references/sandbox.md)
 
 ---
 
@@ -154,6 +154,7 @@ Component documentation...
 | next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
+| bin | No | Commands the agent runs, as `name: relative/script/path`. Names match `^[a-z0-9][a-z0-9._-]*$` and are not `pm2`, `tmux`, `git`, `npm`, `node`, `ps`, `zylos` or `bwrap`. The agent calls them as `zylos component exec <component> -- <name>` (see [references/sandbox.md](./references/sandbox.md#agent-commands-exec-and-the-shared-directory)) |
 | provides | No | Local provider protocol declaration, required for speech providers (see 3.2) |
 
 #### 3.1.1 Minimum Core version (`engines.zylos`)
@@ -576,7 +577,8 @@ Contract:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const configPath = path.join(process.env.HOME, 'zylos/components/<component>/config.json');
+const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const configPath = path.join(zylosDir, 'components/<component>/config.json');
 const input = await new Promise((resolve, reject) => {
   let data = '';
   process.stdin.setEncoding('utf8');
@@ -612,8 +614,8 @@ Executed after installation, used for:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/<component>');
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const DATA_DIR = path.join(ZYLOS_DIR, 'components/<component>');
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -665,7 +667,8 @@ Use it for:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const configPath = path.join(process.env.HOME, 'zylos/components/<component>/config.json');
+const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const configPath = path.join(zylosDir, 'components/<component>/config.json');
 
 if (fs.existsSync(configPath)) {
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -919,19 +922,21 @@ The authoritative rules are in Core's [multi-session reclaim reference](https://
 const path = require('path');
 const os = require('os');
 
+const zylosDir = process.env.ZYLOS_DIR || path.join(os.homedir(), 'zylos');
+
 module.exports = {
   apps: [{
     name: 'zylos-<component>',
     script: 'src/index.js',
-    cwd: path.join(os.homedir(), 'zylos/.claude/skills/<component>'),
+    cwd: path.join(zylosDir, '.claude/skills/<component>'),
     env: {
       NODE_ENV: 'production'
     },
     autorestart: true,
     max_restarts: 10,
     restart_delay: 5000,
-    error_file: path.join(os.homedir(), 'zylos/components/<component>/logs/error.log'),
-    out_file: path.join(os.homedir(), 'zylos/components/<component>/logs/out.log'),
+    error_file: path.join(zylosDir, 'components/<component>/logs/error.log'),
+    out_file: path.join(zylosDir, 'components/<component>/logs/out.log'),
     log_date_format: 'YYYY-MM-DD HH:mm:ss'
   }]
 };
