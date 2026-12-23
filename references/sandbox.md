@@ -102,8 +102,21 @@ The sandbox does not inherit the host environment. The process gets:
 - the proxy settings: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (and lowercase)
   set to `http://127.0.0.1:18080`, `NODE_USE_ENV_PROXY=1`,
   `NO_PROXY=localhost,127.0.0.1`;
-- each variable the owner allowed in the profile (`env.allowNames`), with its
-  value from `~/zylos/.env`.
+- the variables the owner allowed in the profile (`env.allowNames`), depending
+  on what runs:
+
+| What runs | Allowed variables |
+|---|---|
+| Dependency install (`npm install` in the staging directory) | None |
+| C4 hooks (hook scripts the component declares and the owner approves, such as `session_start` and `before_send`) | None |
+| The service, and commands run through `zylos component exec` | Values as of when the service started |
+| Lifecycle hooks (`configure`, `post-install`, `pre-upgrade`, `post-upgrade`, `rollback`) | Values as of when the hook starts |
+
+Core takes each allowed value from the owner's `~/zylos/.env`, falling back to
+the environment Core itself inherited. A value missing from both is absent,
+for example one the owner has not yet approved or filled in during a first
+install, so code and hooks must handle a missing value. A changed value
+reaches the service and exec commands after the service restarts.
 
 Core starts `lifecycle.service.entry` itself. A sandboxed component's
 `ecosystem.config.cjs` is not used, so do not rely on `env`, `args` or `cwd`
@@ -131,6 +144,13 @@ raw `net` sockets) must be given the proxy explicitly, or its connections fail.
 Host services cannot be reached from the sandbox, including host
 `localhost` ports, Caddy, and other components. A port the component
 listens on stays inside the sandbox.
+
+Programs that other components install on the host are not there either,
+for example `~/zylos/bin/transcribe` from voice-asr. A component that looks
+for such a program finds it missing and must behave as if that feature is
+not installed (for voice messages: tell the sender to send text). Voice
+transcription for sandboxed components is tracked in
+[zylos-core#2240](https://github.com/zylos-ai/zylos-core/issues/2240).
 
 To serve a public web route from a sandboxed component, declare it in
 `SKILL.md` under `http_routes` with `path: /<component-name>/*`. Request
@@ -161,6 +181,25 @@ these limits:
 | `c4-send.js` | Your own channel, if the profile's `messaging.outboundChannels` includes it (the default) | Any other channel: `CROSS_CHANNEL_FORBIDDEN` |
 | `c4-db.js` | `namespace get\|ensure <own component>` and `session-group <own component> [--session-group <local group>]`, with `--json`. No profile permission needed. Output and exit codes are the host's. Lookups count against the component's host requests (8 running, 16 queued; more fail with `SANDBOX_RPC_LIMIT`) | Another component: `CROSS_CHANNEL_FORBIDDEN`. `namespace register` and every other command: `INVALID_ARGS` before any request. The database file is not mounted |
 | `c4-control.js` | `enqueue --content <text> --group <own group>` with `--no-ack-suffix` or `--ack-deadline <1-3600>`, and `--json`. Needs the owner's grant: profile `control.allowActions` contains `enqueue` (empty by default) | `get`, `ack`, `expire` and the host-only options: `INVALID_ARGS` before any request. `--priority` is accepted and ignored (always 3). A group that is not yours: `CROSS_CHANNEL_FORBIDDEN` |
+
+### Inbound attachments
+
+A communication component saves received files under its data directory's
+`media/` and reports them in the message it passes to `c4-receive.js`. In
+the sandbox the path it writes is a sandbox path (`/zylos/data/media/...`),
+which the agent cannot read on the host, so Core translates it to the host
+path. Core translates only:
+
+- `---- file:` and `---- image:` entries after the last `</current-message>`
+  closing tag, as `formatMessage()` in the scaffold writes them;
+- paths under this component's own `/zylos/data/` or
+  `/zylos/components/<name>/`, that resolve to a regular file under `media/`
+  (no symlinks, no hard links).
+
+Put the user's text between `<current-message>` and `</current-message>` and
+the attachment entries after it. A message without the closing tag is passed
+through unchanged and its attachment paths stay unreadable for the agent; no
+error is reported.
 
 "Own group" for a control means: a full group name in your component's
 namespace, not `origin`, that already has a session record, and that is not
@@ -217,8 +256,12 @@ sandbox:
 ## Lifecycle hooks
 
 `configure`, `post-install`, `pre-upgrade`, `post-upgrade`, `rollback` and
-`pre-uninstall` run in the sandbox with the same mounts and environment as the
-service. `pre-upgrade` runs from the staged new version mounted at
+`pre-uninstall` run in a temporary sandbox with the same mounts as the
+service, and the allowed variables as of when the hook starts
+([Environment](#environment)). The `zylos` command does not exist there:
+never run it from a hook, for example `zylos --version` to check the Core
+version. Declare the minimum Core version in `SKILL.md` `engines.zylos`
+instead ([COMPONENT-SPEC.md 3.1.1](../COMPONENT-SPEC.md#311-minimum-core-version-engineszylos)). `pre-upgrade` runs from the staged new version mounted at
 `/zylos/component`. Dependencies are installed in a separate step that can
 reach only the npm registry, so install scripts must not download anything
 else. The hook rules in [COMPONENT-SPEC.md](../COMPONENT-SPEC.md#5-hooks-specification)

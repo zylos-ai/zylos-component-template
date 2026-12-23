@@ -7,6 +7,12 @@ description: >
   Keep it within about 400 bytes; config paths and command details go in the body.)
 type: {{COMPONENT_TYPE}}  # communication | capability | utility | provider
 
+# Minimum Zylos Core version, checked by Core 1.3.0+ on install and upgrade
+# (older Core ignores it). Only a quoted ">=x.y.z" is accepted. Keep it at
+# the top level. Hooks must not run `zylos --version` for this.
+# engines:
+#   zylos: ">=1.3.0"
+
 lifecycle:
   npm: true
   service:

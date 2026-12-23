@@ -87,6 +87,9 @@ version: x.y.z
 description: Component description
 type: communication | capability | utility | provider
 
+engines:
+  zylos: ">=1.3.0"                       # Optional: minimum Zylos Core version (top level)
+
 lifecycle:
   npm: true                              # Whether npm install needed
   service:
@@ -136,6 +139,7 @@ Component documentation...
 | version | Yes | Version number (semver) |
 | description | Yes | Short description |
 | type | Yes | Component type |
+| engines.zylos | No | Minimum Zylos Core version, as a quoted `">=x.y.z"` (see 3.1.1) |
 | lifecycle.npm | No | Whether npm install needed, default true |
 | lifecycle.service.type | No | Service manager (pm2) |
 | lifecycle.service.name | No | PM2 service name |
@@ -151,6 +155,35 @@ Component documentation...
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
 | provides | No | Local provider protocol declaration, required for speech providers (see 3.2) |
+
+#### 3.1.1 Minimum Core version (`engines.zylos`)
+
+Declare the oldest Zylos Core the component works with at the top level of
+the frontmatter, not under `c4:` or `lifecycle:`:
+
+```yaml
+engines:
+  zylos: ">=1.3.0"
+```
+
+- The only accepted form is `>=` followed by a full SemVer version, quoted
+  (an unquoted value starting with `>` is YAML block syntax). It means "this
+  version or later". Versions compare by SemVer precedence, so Core
+  `1.3.0-beta.1` is older than `>=1.3.0`; to support a prerelease Core,
+  declare `>=1.3.0-beta.1`.
+- Core 1.3.0 and later check it on `zylos add` and on every upgrade, after
+  downloading the package and before any of its code, hooks or dependency
+  installs run, on the host and in the sandbox alike. A Core older than the
+  declared version refuses with `CORE_VERSION_TOO_OLD` and leaves the
+  installed version untouched; the owner runs `zylos upgrade --self` first.
+- Anything else under `engines.zylos` (`^1.3.0`, `~1.3.0`, `>1.3.0`, a bare
+  `1.3.0`, `>=1.3`, a number, `null`) is refused with `INVALID_ENGINES_ZYLOS`,
+  and so is frontmatter that fails to parse. Other keys under `engines`, such
+  as `node`, are ignored.
+- Without `engines.zylos` there is no check.
+- Core older than 1.3.0 ignores the field. A component that must still check
+  the Core version on those releases keeps that check on the host only: see
+  [5.1](#51-file-format).
 
 ### 3.2 Speech Provider Protocol v1
 
@@ -517,6 +550,13 @@ WebSocket handshakes follow the additional rules in [§4.6](#46-long-lived-conne
 
 - **Recommended**: Node.js script (.js)
 - **Supported**: Shell script (.sh or no extension)
+
+Hooks must not run the `zylos` command. It does not exist inside the
+component sandbox, so a hook that calls it, for example `zylos --version`
+to check the Core version, fails there. Declare the minimum Core version in
+`engines.zylos` (3.1.1) instead. A component that also supports Core older
+than 1.3.0 may keep its own version check, but must skip it when the
+`zylos` command is not found.
 
 ### 5.2 configure.js
 
