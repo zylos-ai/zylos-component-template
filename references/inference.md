@@ -40,8 +40,8 @@ Call the Dashboard API over its Unix socket at
 [COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles).
 
 - **On the host** this is `~/zylos/sock/dashboard.sock`, and the header
-  `X-Zylos-Component: <component-name>` names the caller. Inference calls
-  are checked against the connecting process: Core accepts them only from
+  `X-Zylos-Component: <component-name>` names the caller. Discovery and
+  inference calls are checked against the connecting process: Core accepts them only from
   the component's own PM2 service, running as a single Node.js process in
   fork mode, on a connection that process opened itself. A CLI script, a
   child process or a command the agent runs gets 403
@@ -179,6 +179,8 @@ const request = {
   response_format: 'json',
   timeout_ms: 30_000,
 };
+// dashboard() rejects when the socket is missing, the connection breaks or the
+// client timeout passes; in a service, catch that and retry later with backoff.
 const { status, retryAfter, data } = await dashboard('POST', '/api/capabilities/v1/infer', request,
   (request.timeout_ms ?? 15_000) + 10_000);
 if (status === 200) console.log(data.json.summary);
@@ -212,6 +214,8 @@ model may already have run. Do not retry them; report the cause.
 | 403 | `{code}` | `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | Sandbox gateway: the run is suspended or stopping (see [sandbox.md](./sandbox.md#c4-inside-the-sandbox)) |
 | 403 | `{ok:false,error:{code,message}}` | `COMPONENT_PEER_MISMATCH` | Host: the call did not come from the component's service process (see [Where to call](#where-to-call)) |
 | 403 | `{ok:false,error:{code,message}}` | `COMPONENT_IDENTITY_REQUIRED`, `COMPONENT_IDENTITY_INVALID` | Host: missing or wrong `X-Zylos-Component` |
+| 403 | `{ok:false,error:{code,message}}` | `API_NOT_ALLOWED` | Host: the grant was withdrawn while the request was being admitted |
+| 403 | `{ok:false,error:{code,message}}` | `INVALID_SANDBOX_PROFILE` | Host: the component's saved profile cannot be read or is invalid |
 | 413 | `{code}` | `REQUEST_BODY_TOO_LARGE` | Sandbox gateway: body over 8 MiB |
 
 The sandbox gateway can also return 429 `{code:"SANDBOX_OPERATION_LIMIT"}`
