@@ -7,7 +7,7 @@ account, and any installed inference providers
 ([COMPONENT-SPEC 3.3](../COMPONENT-SPEC.md#33-inference-provider-protocol-v1)).
 The caller picks a provider and one of its models.
 
-This page describes the API of **Core 1.3.0-beta.1 and later**. Core 1.2.2
+This page describes the API of **Core 1.3.0 and later**. Core 1.2.2
 used a `profile` field instead; newer Core rejects requests that contain
 `profile` with 400. Source of truth: Core
 [`skills/dashboard/docs/api.md`, "Inference capability (v1)"](https://github.com/zylos-ai/zylos-core/blob/main/skills/dashboard/docs/api.md#inference-capability-v1).

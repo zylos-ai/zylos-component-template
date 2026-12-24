@@ -323,7 +323,7 @@ registration follow 3.2. Core 1.2.2 is the first version that accepts
 upgrade. The provider ID is the component name. There is no default
 inference provider: callers choose a provider and a model.
 
-This section describes Core 1.3.0-beta.1 and later. The wire protocol between
+This section describes Core 1.3.0 and later. The wire protocol between
 Core and the provider (`/v1/info` and `POST /v1/infer`) is the same on Core
 1.2.2; the differences there are what callers see (see
 [On Core 1.2.2](#on-core-122) below).
