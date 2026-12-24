@@ -363,10 +363,11 @@ capabilities. Core reads info with a 5-second timeout and caches successful
 reads for 60 seconds, so a changed model list appears within a minute.
 
 Callers see the provider in discovery after Core's built-in provider `core`,
-in registration order, as `{id, available, reason?, models}`. Each model is
+in registration order, as `{id, available, reason?, models?}`. Each model is
 `{id: <name>, vision, efforts: []}`. An empty `profiles` list makes the
-provider unavailable with reason `no_models`. Info that is unreachable or
-fails the checks makes it unavailable with reason `provider_unreachable`.
+provider unavailable with reason `no_models` (with `models: []`). Info that
+is unreachable or fails the checks makes it unavailable with reason
+`provider_unreachable`, and `models` is left out.
 Core reserves the ID `core` and ignores an external provider with that name.
 
 #### Request
@@ -446,7 +447,8 @@ listen only on its declared loopback address.
 The provider side is unchanged; callers see the following differences:
 
 - Discovery returns a flat `infer.profiles` list instead of providers and
-  models, and callers select a profile by name alone with `profile`.
+  models. Callers select an external provider's profile by name alone with
+  `profile` (the built-in `runtime` profile also needs `model`).
 - A provider whose info cannot be read is left out of the list.
 - A profile name that the built-in `runtime` profile or an
   earlier-registered provider already uses is listed as unavailable

@@ -201,16 +201,23 @@ Responses come from three places, in three shapes. Read the code from
 `data.error.code`, or from `data.code` for the sandbox gateway's own
 refusals.
 
-**Access refusals** happen before the inference route runs. Do not retry
-them; report the cause.
+**Access refusals** come from the access checks, not the inference route.
+`SANDBOX_POLICY_CHANGED` is checked again after the route answers, so the
+model may already have run. Do not retry them; report the cause.
 
 | HTTP | Shape | Code | Meaning |
 |---|---|---|---|
 | 403 | Host: `{ok:false,error:{code,message}}`; sandbox: `{code}` | `API_NOT_REGISTERED` | `infer.use` is not granted. Tell the owner which grant is missing |
-| 403 | `{code}` | `SANDBOX_PERMISSION_DENIED`, `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | Sandbox gateway: the grant was withdrawn during the request, or the run is stopping (see [sandbox.md](./sandbox.md#c4-inside-the-sandbox)) |
+| 403 | `{code}` | `SANDBOX_POLICY_CHANGED` | Sandbox gateway: the owner withdrew the grant while the request was running |
+| 403 | `{code}` | `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | Sandbox gateway: the run is suspended or stopping (see [sandbox.md](./sandbox.md#c4-inside-the-sandbox)) |
 | 403 | `{ok:false,error:{code,message}}` | `COMPONENT_PEER_MISMATCH` | Host: the call did not come from the component's service process (see [Where to call](#where-to-call)) |
 | 403 | `{ok:false,error:{code,message}}` | `COMPONENT_IDENTITY_REQUIRED`, `COMPONENT_IDENTITY_INVALID` | Host: missing or wrong `X-Zylos-Component` |
 | 413 | `{code}` | `REQUEST_BODY_TOO_LARGE` | Sandbox gateway: body over 8 MiB |
+
+The sandbox gateway can also return 429 `{code:"SANDBOX_OPERATION_LIMIT"}`
+(too many Dashboard calls from this component at once; the default limit is
+8) and 502 `{code:"DASHBOARD_RPC_UNAVAILABLE"}`. Retry these later, with
+backoff.
 
 **Inference errors** use
 `{"ok":false,"error":{"code":"…","message":"…","recoverable":…}}`. Retry
