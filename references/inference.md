@@ -37,19 +37,31 @@ sandbox:
 
 Call the Dashboard API over its Unix socket at
 `$ZYLOS_DIR/sock/dashboard.sock`, with `ZYLOS_DIR` resolved as in
-[COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles). On the host
-this is `~/zylos/sock/dashboard.sock`, and the header
-`X-Zylos-Component: <component-name>` names the caller. In the sandbox
-`ZYLOS_DIR` is `/zylos`, and `/zylos/sock/dashboard.sock` goes through
-Core's gateway, which identifies the component itself and drops the header.
-The same code therefore works in both places.
+[COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles).
+
+- **On the host** this is `~/zylos/sock/dashboard.sock`, and the header
+  `X-Zylos-Component: <component-name>` names the caller. Inference calls
+  are checked against the connecting process: Core accepts them only from
+  the component's own PM2 service, running as a single Node.js process in
+  fork mode, on a connection that process opened itself. A CLI script, a
+  child process or a command the agent runs gets 403
+  `COMPONENT_PEER_MISMATCH`; have such code ask the service to make the
+  call. See Core's
+  [Unix socket peer checks](https://github.com/zylos-ai/zylos-core/blob/main/skills/dashboard/docs/api.md#unix-socket-peer-checks-for-full-access)
+  for the conditions and remedies.
+- **In the sandbox** `ZYLOS_DIR` is `/zylos`, and
+  `/zylos/sock/dashboard.sock` goes through Core's gateway, which identifies
+  the component itself and drops the header.
+
+The same code works in both places:
 
 ```js
+// dashboard-client.js
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-const COMPONENT = 'my-component';
+const COMPONENT = 'my-component'; // replace with the component name
 const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(os.homedir(), 'zylos');
 const SOCKET = path.join(ZYLOS_DIR, 'sock', 'dashboard.sock');
 
@@ -65,6 +77,8 @@ export function dashboard(method, pathname, body, timeoutMs = 30_000) {
     }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('close', () => { if (!res.complete) reject(new Error('Dashboard response interrupted')); });
       res.on('end', () => {
         let data = null;
         try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
@@ -130,19 +144,7 @@ export function dashboard(method, pathname, body, timeoutMs = 30_000) {
 
 ## Make a call
 
-`POST /api/capabilities/v1/infer` with a JSON body up to 8 MiB:
-
-```json
-{
-  "provider": "core",
-  "model": "claude/sonnet",
-  "effort": "low",
-  "system": "Reply in one sentence.",
-  "messages": [{"role": "user", "content": "Summarize this ticket: ..."}],
-  "response_format": "json",
-  "timeout_ms": 30000
-}
-```
+`POST /api/capabilities/v1/infer` with a JSON body of at most 8 MiB.
 
 | Field | Notes |
 |---|---|
@@ -154,14 +156,33 @@ export function dashboard(method, pathname, body, timeoutMs = 30_000) {
 | `response_format` | `"text"` (default) or `"json"`. For JSON, also ask for a JSON object in the prompt |
 | `timeout_ms` | 1–60000, default 15000. Covers the model call itself |
 
+For `core` models, use only the roles `user` and `assistant`, put images
+only in `user` messages, and send a non-empty `system` or at least some
+message content; anything else returns 400 `invalid_request`. External
+providers may have their own limits and report them the same way.
+
 Runtime CLIs take several seconds to start, so use `timeout_ms` of at least
 30000 for `core` models. Before the call, Core may spend up to 5 seconds
 reading provider metadata; set the client timeout to `timeout_ms` plus a
 margin (for example, 10 seconds).
 
 ```js
+import { dashboard } from './dashboard-client.js';
+
+// provider and model come from the owner's choice, checked against discovery.
+const request = {
+  provider: 'core',
+  model: 'claude/sonnet',
+  effort: 'low',
+  system: 'Reply with a JSON object {"summary": string}.',
+  messages: [{ role: 'user', content: 'Summarize this ticket: ...' }],
+  response_format: 'json',
+  timeout_ms: 30_000,
+};
 const { status, retryAfter, data } = await dashboard('POST', '/api/capabilities/v1/infer', request,
-  request.timeout_ms + 10_000);
+  (request.timeout_ms ?? 15_000) + 10_000);
+if (status === 200) console.log(data.json.summary);
+else console.error('[my-component] inference failed', status, data?.error?.code ?? data?.code, retryAfter);
 ```
 
 A success is HTTP 200:
@@ -171,26 +192,49 @@ A success is HTTP 200:
 ```
 
 `backend` is the model that answered: the runtime's own model ID for `core`,
-or the provider's upstream model. `json` is present only when
-the request asked for `"json"`.
+or the provider's upstream model. `json` is present only when the request
+asked for `"json"`.
 
 ## Errors and retries
 
-Failures use `{"ok":false,"error":{"code":"…","message":"…","recoverable":…}}`.
-Retry only recoverable errors, with backoff and a small limit. Never retry in
-a tight loop.
+Responses come from three places, in three shapes. Read the code from
+`data.error.code`, or from `data.code` for the sandbox gateway's own
+refusals.
+
+**Access refusals** happen before the inference route runs. Do not retry
+them; report the cause.
+
+| HTTP | Shape | Code | Meaning |
+|---|---|---|---|
+| 403 | Host: `{ok:false,error:{code,message}}`; sandbox: `{code}` | `API_NOT_REGISTERED` | `infer.use` is not granted. Tell the owner which grant is missing |
+| 403 | `{code}` | `SANDBOX_PERMISSION_DENIED`, `SANDBOX_SUSPENDED`, `SANDBOX_RUN_UNVERIFIED` | Sandbox gateway: the grant was withdrawn during the request, or the run is stopping (see [sandbox.md](./sandbox.md#c4-inside-the-sandbox)) |
+| 403 | `{ok:false,error:{code,message}}` | `COMPONENT_PEER_MISMATCH` | Host: the call did not come from the component's service process (see [Where to call](#where-to-call)) |
+| 403 | `{ok:false,error:{code,message}}` | `COMPONENT_IDENTITY_REQUIRED`, `COMPONENT_IDENTITY_INVALID` | Host: missing or wrong `X-Zylos-Component` |
+| 413 | `{code}` | `REQUEST_BODY_TOO_LARGE` | Sandbox gateway: body over 8 MiB |
+
+**Inference errors** use
+`{"ok":false,"error":{"code":"…","message":"…","recoverable":…}}`. Retry
+only when `recoverable` is true, with backoff and a small limit; never retry
+in a tight loop.
 
 | HTTP | Code | What to do |
 |---|---|---|
-| 400 | `invalid_request` | Fix the request: missing provider or model, an `effort` that does not match the model, an image for a non-vision model, a `profile` field |
-| 403 | `API_NOT_ALLOWED` (host socket), `SANDBOX_PERMISSION_DENIED` (sandbox), `insufficient_scope` | `infer.use` is not granted. Report the missing grant to the owner; do not retry |
+| 400 | `invalid_request` | Fix the request: missing provider or model, an `effort` that does not match the model, an image for a non-vision model, a role or block the model cannot take, a `profile` field |
+| 403 | `insufficient_scope` | The caller lacks `infer.use`; as for access refusals |
 | 404 | `model_not_found` | The provider or model no longer exists. Discover again and ask the owner to choose |
 | 413 | `input_too_long` | Shorten the input |
-| 429 | `rate_limited` | Wait for `Retry-After` seconds, then retry. Comes from the component's quota, the instance-wide limit on concurrent runtime calls, or the provider's vendor |
-| 429 | `quota_exceeded` | The provider's vendor quota is used up; do not retry soon |
+| 415 | `unsupported_format` | The model cannot read this input; do not retry |
+| 429 | `rate_limited` | Wait, then retry (see below) |
+| 429 | `quota_exceeded` | The provider's vendor quota is used up. Not recoverable: call again only after the quota resets or the owner changes the configuration |
 | 502 | `provider_auth_failed` | The runtime is signed out or the provider's credentials are rejected; tell the owner |
 | 502 | `provider_unreachable`, `provider_error`, `output_not_json` | Retry later; for `output_not_json`, make the prompt ask for JSON more clearly |
 | 503 | `provider_not_configured` | The selected runtime or provider is not usable; choose another model |
 | 504 | `provider_timeout` | Raise `timeout_ms` or retry later |
 
-Core's counters are in memory and reset when Dashboard restarts.
+**`rate_limited`** comes from the component's quota, the instance-wide limit
+on concurrent runtime calls, or the provider's vendor. When Core produces
+it, `Retry-After` is a number of seconds (1 when no better value is known).
+A provider's own non-empty `Retry-After` is passed through unchanged and may
+not be a number of seconds. Parse it as seconds when you can, and otherwise
+use your own backoff. The sandbox gateway keeps the header. Core's counters
+are in memory and reset when Dashboard restarts.
