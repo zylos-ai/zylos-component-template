@@ -94,7 +94,8 @@ find . -type f -exec sed -i "s|{{COMPONENT_NAME}}|$NAME|g" {} \;
 Read the type-specific guide:
 - **Communication**: See [references/communication.md](./references/communication.md) — C4 bridge integration, message format, owner binding, group context. Also see [references/channel-standards.md](./references/channel-standards.md) — security pitfalls, coding standards, and pre-commit checklist
 - **Capability / Utility**: See [references/capability.md](./references/capability.md) — service pattern, CLI tool pattern
-- **Provider**: See [COMPONENT-SPEC §3.2](./COMPONENT-SPEC.md#32-speech-provider-protocol-v1). Install on the host only.
+- **Provider**: See [COMPONENT-SPEC §3.2](./COMPONENT-SPEC.md#32-speech-provider-protocol-v1) (speech) and [§3.3](./COMPONENT-SPEC.md#33-inference-provider-protocol-v1) (inference). Install on the host only.
+- **Any type that calls a model**: See [references/inference.md](./references/inference.md) — `infer.use` and quota in SKILL.md, the Dashboard socket, choosing a provider and model, timeouts and retries
 - **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
 
 ### Step 6: Update SKILL.md
