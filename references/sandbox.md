@@ -146,8 +146,10 @@ Core's reserved paths and overlaps with other components' routes. All authorized
 routes for a component must use the same listening port inside the sandbox.
 Routes without an owner grant are unavailable through Caddy.
 
-The Dashboard API is available read-only at `http://127.0.0.1:18765` for the
-actions the owner granted (`dashboard_api` below).
+The Dashboard API is available at `http://127.0.0.1:18765` and on the socket
+`/zylos/sock/dashboard.sock` for the actions the owner granted
+(`dashboard_api` below). Model calls use this route; see
+[inference.md](./inference.md).
 
 ## C4 inside the sandbox
 

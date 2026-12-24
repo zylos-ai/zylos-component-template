@@ -150,7 +150,7 @@ Component documentation...
 | next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
-| provides | No | Local provider protocol declaration, required for speech providers (see 3.2) |
+| provides | No | Local provider protocol declaration, required for speech and inference providers (see 3.2 and 3.3) |
 
 ### 3.2 Speech Provider Protocol v1
 
@@ -166,7 +166,7 @@ provides:
 
 `type: provider` classifies the component. Core recognises providers by
 `provides`. Protocol 1 accepts a non-empty list of distinct capabilities
-(`stt`, `tts`) and a target of `localhost:<port>` or `127.0.0.1:<port>`,
+(`stt`, `tts`, and `infer` as described in 3.3) and a target of `localhost:<port>` or `127.0.0.1:<port>`,
 with a port from 1 to 65535. Core validates this declaration on install and
 upgrade. Providers run on the host in phase 1. Core rejects components declaring
 `provides` through `zylos add --sandbox`, sandboxed upgrades and
@@ -301,6 +301,137 @@ Use these provider error codes where applicable.
 Core handles provider selection, unreachable services, batch timeouts (120
 seconds), consumer authorization, and the streaming lifecycle. See the
 [Core speech capability contract](https://github.com/zylos-ai/zylos-core/issues/2155).
+
+### 3.3 Inference Provider Protocol v1
+
+An inference provider serves one-shot model calls to other components and
+Dashboard API callers through Core. It uses the same `provides` declaration as a speech
+provider, with the `infer` capability. A component may combine `infer` with
+`stt` and `tts`.
+
+```yaml
+type: provider
+provides:
+  protocol: 1
+  target: localhost:3120
+  capabilities: [infer]
+```
+
+The declaration, the loopback target, host-only installation and
+registration follow 3.2. Core 1.2.2 is the first version that accepts
+`infer`. Earlier versions that validate `provides` reject it on install and
+upgrade. Core lists inference providers in registration order. There is no
+default inference provider: callers choose a provider and a model. The
+provider ID is the component name. Core reserves the ID `core` for its
+built-in runtime provider and ignores an external provider with that name.
+
+| Endpoint | Required | Contract |
+|---|---|---|
+| GET /v1/info | Always | Runtime metadata, including the provider's models |
+| POST /v1/infer | Always | One-shot inference |
+
+#### Info
+
+```json
+{
+  "protocol": 1,
+  "infer": {
+    "batch": true,
+    "profiles": [
+      {"name": "fast", "vision": false},
+      {"name": "vision", "vision": true}
+    ]
+  }
+}
+```
+
+`infer.batch` must be `true`. `infer.profiles` lists the models the provider
+offers. Each entry has a non-empty string `name`, unique within the provider,
+and a boolean `vision` that states whether the model accepts images. Core
+ignores other profile fields. Callers see each `name` unchanged as a model ID
+of this provider. Treat the name as the provider's own opaque identifier; it
+may contain `/`. An empty list makes the provider unavailable with reason
+`no_models`. Info that is unreachable or fails these checks makes the
+provider unavailable with reason `provider_unreachable`. Core reads info with
+a 5-second timeout and caches successful reads for 60 seconds, so a changed
+model list appears within a minute.
+
+On Core 1.2.2, callers select a profile by name alone, and a name that the
+built-in `runtime` profile or an earlier-registered provider already uses is
+unavailable (`name_conflict`). From Core
+1.3.0-beta.1, callers select a provider and a model, so names only need to be
+unique within the provider.
+
+#### Request
+
+Core validates the caller's request, resolves the model and sends
+`POST /v1/infer` with a JSON body.
+
+| Field | Presence | Meaning |
+|---|---|---|
+| `profile` | Always | The selected model: one of the provider's profile names |
+| `timeout_ms` | Always | The caller's timeout (1–60000, default 15000) |
+| `deadline_ms` | Always | Absolute Unix time in milliseconds by which Core needs the answer |
+| `system` | Optional | System prompt string |
+| `messages` | Optional | Array of `{role, content}`; `content` is a string or an array of blocks |
+| `max_tokens` | Optional | Positive integer output limit |
+| `response_format` | Optional | `"text"` or `"json"` |
+
+A text block is `{"type":"text","text":"…"}`. An image block is
+`{"type":"image_base64","media_type":"image/jpeg"|"image/png","data":"<base64>"}`.
+Core sends images only to profiles with `vision: true` and rejects other
+image requests itself. Core does not forward caller credentials, the caller's
+`effort` (external models list no efforts), or fields it does not know. The
+request body can be up to 8 MiB.
+
+Stop the upstream call by `deadline_ms`. Core abandons the request at the
+deadline and returns `provider_timeout` to the caller, even if the provider
+answers later.
+
+#### Response
+
+```json
+{"ok": true, "text": "Summary", "backend": "vendor-model-2", "usage": {"input_tokens": 8, "output_tokens": 1}}
+```
+
+`ok`, `text`, `backend` (the upstream model that answered) and `usage` with
+non-negative integer `input_tokens` and `output_tokens` are required. Core
+treats any other success body as `provider_error`, drops extra fields and
+adds its own `latency_ms`. When the request has `response_format: "json"`,
+return the JSON object as the `text` string; Core parses it and returns
+`output_not_json` to the caller if parsing fails. Use the vendor's JSON mode
+when it has one.
+
+#### Errors
+
+Errors use the envelope from 3.2,
+`{"error":{"code":"…","message":"…","recoverable":false}}`. Core accepts a
+provider error only if `code` is in the table below, `message` is a string,
+`recoverable` is a boolean, and the HTTP status matches the code. Anything
+else reaches the caller as `provider_error`. Core reports its own
+`recoverable` value from the table to the caller.
+
+| Code | HTTP | Recoverable | Use for |
+|---|---|---|---|
+| invalid_request | 400 | false | A request the provider cannot accept |
+| unsupported_format | 415 | false | An input type the model cannot read |
+| input_too_long | 413 | false | Input over the model's context |
+| profile_not_found | 404 | false | A profile that no longer exists (callers see `model_not_found`) |
+| rate_limited | 429 | true | Vendor rate limit; Core passes `Retry-After` to the caller |
+| quota_exceeded | 429 | false | Vendor quota exhausted |
+| provider_auth_failed | 502 | false | Vendor credentials missing or rejected |
+| provider_unreachable | 502 | true | Vendor service unreachable |
+| provider_error | 502 | true | Any other vendor failure |
+| output_not_json | 502 | true | The vendor did not return JSON when asked |
+| provider_not_configured | 503 | false | The provider has no usable configuration |
+| provider_timeout | 504 | true | The vendor did not answer by the deadline |
+
+Core handles caller authorization, per-caller quotas, request validation and
+the deadline. The provider does not need to authenticate callers, but it must
+listen only on its declared loopback address. Components call inference as
+described in [references/inference.md](./references/inference.md). See
+Core's [Inference capability (v1)](https://github.com/zylos-ai/zylos-core/blob/main/skills/dashboard/docs/api.md#inference-capability-v1)
+for the caller contract.
 
 ---
 
