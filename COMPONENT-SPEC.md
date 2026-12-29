@@ -980,7 +980,13 @@ const legacyCommand = `node "${path.join(root, '.claude/skills/my-component/scri
 for (const relative of ['.claude/settings.json', '.codex/hooks.json']) {
   const file = path.join(root, relative);
   if (!fs.existsSync(file)) continue;
-  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    // JSON.parse errors quote part of the file, which may hold secrets.
+    throw err instanceof SyntaxError ? new Error(`${relative} is not valid JSON`) : err;
+  }
   if (!Array.isArray(config.hooks?.SessionStart)) continue;
   let changed = false;
   config.hooks.SessionStart = config.hooks.SessionStart.map(group => {

@@ -298,7 +298,9 @@ try {
   // ... migrations ...
   if (migrated) fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 } catch (err) {
-  console.error(`[<name>] post-upgrade failed:`, err.message);
+  // JSON.parse errors quote part of the file, which may hold secrets.
+  const reason = err instanceof SyntaxError ? 'config.json is not valid JSON' : err.message;
+  console.error(`[<name>] post-upgrade failed:`, reason);
   process.exit(1);  // never `console.warn` and return
 }
 ```
@@ -389,7 +391,9 @@ try {
     console.log(`${LOG_PREFIX} No migrations needed.`);
   }
 } catch (err) {
-  console.error(`${LOG_PREFIX} post-upgrade failed:`, err.message);
+  // JSON.parse errors quote part of the file, which may hold secrets.
+  const reason = err instanceof SyntaxError ? 'config.json is not valid JSON' : err.message;
+  console.error(`${LOG_PREFIX} post-upgrade failed:`, reason);
   process.exit(1);
 }
 
