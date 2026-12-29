@@ -53,9 +53,10 @@ lifecycle:
 
 # Component sandbox: access to request from the owner when the component runs
 # sandboxed. The owner approves each requested item at install
-# (`zylos add --yes` approves them all). For a service component, uncommenting
-# `sandbox:` (even empty) makes new installs default to the sandbox, so do it
-# only once the component works there. Ask only for what the component uses.
+# (`zylos add --yes` approves them all). For an eligible service component,
+# uncommenting `sandbox:` (even empty) makes new installs default to the
+# sandbox, so do it only once the component works there. Ask only for what
+# the component uses.
 # See references/sandbox.md in zylos-component-template.
 # sandbox:
 #   env: [{{COMPONENT_NAME_UPPER}}_API_BASE]   # names from the owner's ~/zylos/.env
