@@ -32,7 +32,7 @@ Where this page and Core differ, Core wins.
    [eligible](#when-a-component-runs-in-the-sandbox) service component, that
    section (even empty) makes Sandbox mode the default for new installs, so
    add it only once the component works in the sandbox.
-8. In Sandbox mode `HOME` is cleared when the sandbox exits. If the
+8. In Sandbox mode `HOME` is cleared by default when the sandbox exits. If the
    component, or a CLI it runs, keeps a login or config in `HOME`, declare
    `persistent_home: true` in the `sandbox:` section ([HOME](#home)).
 9. Write the service entry and every hook as a Node.js script inside the
@@ -260,8 +260,8 @@ name.
   option, and do not silently overwrite an existing file.
 - **Do not prompt.** Commands must not wait for interactive input. Piped stdin
   is forwarded. For a login, print the authorization link and exit; complete
-  the login on a second run. In Sandbox mode, tokens stored in `HOME` persist
-  only if the component declares `persistent_home: true` ([HOME](#home)).
+  the login on a second run. In Sandbox mode, tokens stored in `HOME`
+  survive a restart only when `HOME` persistence is on ([HOME](#home)).
 - **Keep commands short.** In Sandbox mode a command needs the running
   service: if the service is stopped, exec fails; while it restarts, exec
   waits up to 10 seconds. A restart or upgrade waits up to 5 seconds for
@@ -323,7 +323,7 @@ the command was killed with `SIGKILL`.
 |---|---|---|
 | `/zylos/component` (also `/zylos/.claude/skills/<name>`) | Your installed code and dependencies | read-only |
 | `/zylos/data` (also `/zylos/components/<name>`) | Your data directory, `~/zylos/components/<name>/` on the host | read-write |
-| `/home/component` (`HOME`) | Memory-backed and lost when the sandbox exits; with persistence on, `~/zylos/components/<name>/sandbox-home/` on the host ([HOME](#home)) | read-write |
+| `/home/component` (`HOME`) | By default memory-backed and lost when the sandbox exits; with persistence on, `~/zylos/components/<name>/sandbox-home/` on the host ([HOME](#home)) | read-write |
 | `~/zylos/workspace/share/<name>/` (same path as on the host) | Shared directory; working directory of exec commands | read-write |
 | `/tmp` | Private, memory-backed; lost when the sandbox exits (for the service sandbox, when the service stops) | read-write |
 | `/zylos/.claude/skills/comm-bridge/scripts/` | Core's sandbox clients (`c4-receive.js`, `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-owner-notice.js`, `upgrade-request.js`, `c4-receive-options.json`) | read-only |
@@ -374,7 +374,7 @@ inside the component's own home and misses its configuration.
 ## HOME
 
 In Sandbox mode `HOME` is `/home/component`. By default it is
-memory-backed: it starts empty and is lost when the sandbox exits.
+memory-backed and is lost when the sandbox exits.
 
 Declare `persistent_home: true` (a YAML boolean; any other value is
 ignored) under `sandbox:` when the component, or a CLI it runs, keeps a
@@ -392,8 +392,9 @@ the owner removes the data directory (`zylos uninstall <name> --purge`, or
 answering yes when asked).
 
 - Core turns persistence on when it installs or moves the component into
-  the sandbox and the manifest declares it, and on an upgrade whose new
-  version declares it. An upgrade never turns it off, so removing the
+  the sandbox and the manifest declares it, and when the component is
+  upgraded in Sandbox mode to a version that declares it. An upgrade never
+  turns it off, so removing the
   declaration later leaves persistence on.
 - The owner can turn persistence on or off for each component in the
   Dashboard. Keep anything the component cannot rebuild (its own settings,
@@ -783,8 +784,8 @@ Read the service logs in `~/zylos/components/<name>/logs/`.
 - No path in code or hooks is built from `HOME` or `os.homedir()` without
   `ZYLOS_DIR` first.
 - If the component or a CLI it runs keeps a login or config in `HOME`,
-  `SKILL.md` declares `persistent_home: true`, and the login survives a
-  service restart in Sandbox mode.
+  `SKILL.md` declares `persistent_home: true`, and the login or config is
+  still there after a service restart in Sandbox mode.
 - The component works in Sandbox mode and in Host mode; in both, it reads its
   config, writes its data, and its C4 calls succeed.
 - Every agent command in `SKILL.md` is a `bin` entry, documented by its
