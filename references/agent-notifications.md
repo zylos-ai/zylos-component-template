@@ -52,9 +52,9 @@ control usually only makes sense in one specific conversation:
   interrupting;
 - openmax's "unread DM" reminder goes to the session of that DM.
 
-Use `origin` only for a notice that genuinely belongs to no session, and only
-on the host: the sandbox accepts `origin` only when the instance is explicitly
-in single-session mode (see
+Use `origin` only for a notice that genuinely belongs to no session. In
+Sandbox mode a control to `origin` is accepted only when the instance is
+explicitly in single-session mode, and it still needs the `enqueue` grant (see
 [sandbox.md](./sandbox.md#c4-inside-the-sandbox)). A notice that belongs
 to no session is usually better as an ordinary message without a reply
 address (above), which works in both places. In single mode after migration

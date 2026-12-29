@@ -1,8 +1,8 @@
 # Running in the Component Sandbox
 
 Zylos Core can run a component in a sandbox (bubblewrap, with no network of
-its own). From the Core release that makes the sandbox the default for new
-installs, with per-item approval and `zylos component exec`, a component
+its own). From the Core release that makes the sandbox the default for
+eligible new installs, with per-item approval and `zylos component exec`, a component
 installed this way is in **Sandbox mode**; one installed the usual
 way is in **Host mode**. The owner decides the mode, so write one component that works
 unchanged in both.
@@ -29,8 +29,8 @@ Where this page and Core differ, Core wins.
 6. Do not try to detect the sandbox. Write behavior that is correct in both
    modes (see [Do not detect the sandbox](#do-not-detect-the-sandbox)).
 7. Request the access you need in the `SKILL.md` `sandbox:` section. For a
-   service component, that section (even empty) makes Sandbox mode the
-   default for new installs, so add it only once the component works in the
+   service component without a top-level `provides`, that section (even
+   empty) makes Sandbox mode the default for new installs, so add it only once the component works in the
    sandbox.
 8. Write the service entry and every hook as a Node.js script inside the
    component directory.
@@ -153,7 +153,7 @@ sandbox:
 - `dashboard_api` is enforced in Host mode too, so declare it even if you
   expect Host mode.
 - Some access cannot be requested in `SKILL.md`: extra mounted directories,
-  `control.allowActions` (needed for controls to your own groups),
+  `control.allowActions` (ordinary `enqueue` controls),
   `control.hostedTargets`
   (controls to a hosted group), auto-upgrade, and turning off the persistent
   `HOME`. If the component needs one, say so in a "Sandbox" section of its
@@ -220,12 +220,14 @@ form.
   the file executable if needed). Other names are looked up on the sandbox
   `PATH`. Start each `bin` script with `#!/usr/bin/env node`. A name must
   match `^[a-z0-9][a-z0-9._-]*$` and must not be `pm2`, `tmux`, `git`, `npm`,
-  `node`, `ps`, `zylos` or `bwrap`; Core also makes no command entry for
-  `npx`, `caddy`, `sh`, `env`, `rm`, `rmdir` or `flock`, so do not use those
-  either. The path must be relative and lead to a regular file inside the
-  component directory. Core makes no command entry for an entry that breaks
-  these rules, and `zylos component exec` refuses it with `Invalid component
-  bin entry` (exit 125).
+  `node`, `ps`, `zylos` or `bwrap`. The path must be relative and lead to a
+  regular file inside the component directory. Core makes no command entry
+  for an entry that breaks these rules, and `zylos component exec` refuses it
+  with `Invalid component bin entry` (exit 125).
+- **Avoid names that get no command entry.** Core also makes no command entry
+  in `~/zylos/bin` for `npx`, `caddy`, `sh`, `env`, `rm`, `rmdir` or `flock`.
+  Such a name still works through `zylos component exec`, but not as a bare
+  command, so do not use it.
 - **Ship CLIs as dependencies.** Put a third-party CLI in `package.json`
   `dependencies` and point `bin` at it, never `npm install -g`:
 
