@@ -179,6 +179,12 @@ engines:
   zylos: ">=x.y.z"
 ```
 
+Declare it only when the component cannot work on an older Core, and keep a
+component working on older Core where you can, so owners can upgrade it
+without upgrading Core first. Core versions without the component sandbox
+ignore the field, so it cannot make their owners upgrade Core; it only refuses
+Core versions that check it and are older than the minimum.
+
 - The only accepted form is `>=` followed by a full SemVer version
   `X.Y.Z`, optionally with a prerelease or build suffix; a space after `>=`
   is allowed. Quote the value: an unquoted value starting with `>` is YAML
