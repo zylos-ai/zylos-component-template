@@ -410,7 +410,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] post-upgrade.js handles config migrations
 - [ ] post-upgrade.js is idempotent (rerun on already-migrated config is a no-op)
 - [ ] post-upgrade.js preserves removed/renamed fields under `_legacy_*`
-- [ ] post-upgrade.js exits non-zero on real errors (never silently swallow)
+- [ ] Each hook declared in `lifecycle.hooks` exits nonzero on real errors (never silently swallow), prints a short reason to stderr without sensitive values, and leaves reporting the failure to Core or the caller instead of sending an owner notice
 - [ ] post-upgrade.js does not start daemons, install global packages, or `rm -rf` without snapshot
 - [ ] (HTTP) Every response carries `X-Robots-Tag: noindex, nofollow`; HTML (incl. error pages) has robots meta; `/robots.txt` disallows all — unless explicitly declared public-indexable
 - [ ] (HTTP) Cookie-authenticated writes follow [§4.7](./COMPONENT-SPEC.md#47-cookie-authenticated-http-writes) and pass the [§4.4](./COMPONENT-SPEC.md#44-test-requirements) acceptance and rejection tests

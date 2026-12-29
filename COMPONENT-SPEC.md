@@ -750,6 +750,11 @@ component sandbox, so a hook that calls it, for example `zylos --version`
 to check the Core version, fails there. Declare the minimum Core version in
 `engines.zylos` (3.1.1) instead.
 
+When a hook declared in `lifecycle.hooks` fails, exit with a nonzero status
+and print a short reason to stderr without sensitive values. Leave reporting
+the failure to Core or to whoever ran the operation; do not send an owner
+notice from the hook.
+
 ### 5.2 configure.js
 
 Executed after zylos collects `config.required` values and before `post-install`.
