@@ -53,7 +53,9 @@ control usually only makes sense in one specific conversation:
 - openmax's "unread DM" reminder goes to the session of that DM.
 
 Use `origin` only for a notice that genuinely belongs to no session, and only
-on the host: the sandbox refuses controls for `origin`. A notice that belongs
+on the host: the sandbox accepts `origin` only when the instance is explicitly
+in single-session mode (see
+[sandbox.md](./sandbox.md#c4-inside-the-sandbox)). A notice that belongs
 to no session is usually better as an ordinary message without a reply
 address (above), which works in both places. In single mode after migration
 the only target is `origin`.

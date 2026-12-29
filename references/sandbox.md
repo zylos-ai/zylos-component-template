@@ -1,8 +1,9 @@
 # Running in the Component Sandbox
 
-From the Core release that introduces the component sandbox, Zylos Core can
-run a component in a sandbox (bubblewrap, with no network of its own). A
-component installed this way is in **Sandbox mode**; one installed the usual
+Zylos Core can run a component in a sandbox (bubblewrap, with no network of
+its own). From the Core release that makes the sandbox the default for new
+installs, with per-item approval and `zylos component exec`, a component
+installed this way is in **Sandbox mode**; one installed the usual
 way is in **Host mode**. The owner decides the mode, so write one component that works
 unchanged in both.
 
@@ -76,8 +77,10 @@ zylos add <name> --yes       # with Sandbox as default: grant every item the com
 Sandbox mode and neither `--yes` nor `--approve` is given, `zylos add` prints
 a preview with an approval digest. In a terminal it then asks to confirm;
 without a terminal (as when the agent runs it), or with `--json`, it stops
-after the preview. Rerun with `--approve <digest>` and one `--decline <id>`
-for each permission item to leave out.
+after the preview. The digest covers exactly the selection shown, so to
+leave items out, rerun the preview (`--check`, same mode) with one
+`--decline <id>` per item, then install with that preview's digest and the
+same `--decline` options.
 
 An installed component is never moved automatically, not even when an
 upgrade makes it eligible. The owner moves it in the Dashboard ("Run in
@@ -85,8 +88,9 @@ sandbox" / "Run on host") or with `zylos sandbox enable <name> [--approve
 <digest>] [--decline <id>]...` and `zylos sandbox disable <name>`. Moving it
 into the sandbox needs the component to run as exactly one PM2 app, the
 one `lifecycle.service` names; it reinstalls dependencies inside the sandbox, and
-falls back to the host on failure. `HOME` differs between the two modes, so
-logins kept in `HOME` must be done again after a move.
+falls back to the host on failure. Each mode has its own `HOME`, and logins
+kept there do not move between modes: after moving to a mode where it has
+never logged in, the component must log in again.
 
 What this means for you:
 
@@ -125,7 +129,7 @@ sandbox:
 - At install, the owner sees each item on a card, checked by default, and
   can uncheck any of them. Only checked items are granted; `zylos add --yes`
   in Sandbox mode grants every requested item. In Host mode only the
-  Dashboard actions that need a grant are on the card, and only
+  Dashboard actions that need a grant are selectable, and only
   `--approve <digest>` grants them (`--yes` installs without them). The owner
   can later allow more, including domains you did not request.
 - An entry Core cannot parse (a malformed name, domain or route, or a `scope`
@@ -149,8 +153,8 @@ sandbox:
 - `dashboard_api` is enforced in Host mode too, so declare it even if you
   expect Host mode.
 - Some access cannot be requested in `SKILL.md`: extra mounted directories,
-  sending to channels other than your own (`messaging.outboundChannels`),
-  `control.allowActions` (needed for any control), `control.hostedTargets`
+  `control.allowActions` (needed for controls to your own groups),
+  `control.hostedTargets`
   (controls to a hosted group), auto-upgrade, and turning off the persistent
   `HOME`. If the component needs one, say so in a "Sandbox" section of its
   README; the owner sets it in the Dashboard.
@@ -219,8 +223,9 @@ form.
   `node`, `ps`, `zylos` or `bwrap`; Core also makes no command entry for
   `npx`, `caddy`, `sh`, `env`, `rm`, `rmdir` or `flock`, so do not use those
   either. The path must be relative and lead to a regular file inside the
-  component directory. An entry that breaks these rules is dropped without
-  an error.
+  component directory. Core makes no command entry for an entry that breaks
+  these rules, and `zylos component exec` refuses it with `Invalid component
+  bin entry` (exit 125).
 - **Ship CLIs as dependencies.** Put a third-party CLI in `package.json`
   `dependencies` and point `bin` at it, never `npm install -g`:
 
@@ -281,7 +286,10 @@ exec form anyway:
 - A full path to a file bypasses the entry.
 
 Start each command name with your component name (`my-component-sync`, not
-`sync`) to avoid clashes.
+`sync`) to avoid clashes. If your component shares a name with another one,
+upgrade both together: while only one of them declares the name, direct
+calls go to that one. Scripts and scheduled jobs that call a shared name
+must use `zylos component exec <component> -- <name>`.
 
 ### Output and exit codes
 
@@ -406,6 +414,8 @@ no input it uses an empty object.
 - Without a `configure` hook, Core writes the given values to `~/zylos/.env`,
   replacing keys that already exist and keeping keys left out.
 - Core then runs `post-install` again, so it must be safe to rerun.
+- Setup does not restart the service. In Sandbox mode a changed `.env` value
+  reaches the service and exec commands after the service restarts.
 
 `zylos add --json` does not run setup for a component with
 `config.required`; its output names `zylos component setup <name>` as the
@@ -507,11 +517,11 @@ sandbox Core forwards only:
 - with a `target` that has a port, and a literal `strip_prefix` (if any)
   that covers the path.
 
-Requests arrive inside the sandbox at `127.0.0.1:<port>`, so the service must
-listen on `127.0.0.1` at the `target` port. All forwarded routes must use the
-same port; if they do not, none of them is served. Routes without a grant are
-not forwarded. When the component moves between modes, Core keeps the
-route's port itself; the component does nothing.
+Requests arrive inside the sandbox at `127.0.0.1:<port>`: the `target` port,
+or a custom port the owner set for the route. The service must listen on
+`127.0.0.1` at the port it is configured with. All forwarded routes must use
+the same port; if they do not, none of them is served. Routes without a grant
+are not forwarded.
 
 ### Dashboard API
 
@@ -566,9 +576,10 @@ your component's namespace, not `origin`, that already has a session record.
 A group currently hosted by another group is refused unless the owner lists
 it in the profile's `control.hostedTargets`; the control then goes to the
 hosting group. A conversation whose session has never been created cannot
-receive a sandbox control yet; send an ordinary message instead. In
-single-session mode, `origin` and any group in your namespace are accepted,
-and the control goes to `origin`. Always pass the full group name. Get it
+receive a sandbox control yet; send an ordinary message instead. When the
+instance is explicitly in single-session mode, `origin` and any group in your
+namespace are accepted, and the control goes to `origin`. If Core cannot read
+the session mode, the multi-session rules apply. Always pass the full group name. Get it
 with the lookup in [communication.md](./communication.md#full-group-names);
 it runs unchanged in the sandbox. The result does not change, so look it up once and keep it.
 
@@ -644,10 +655,10 @@ the same mounts, but with no `env` variables.
   example `zylos --version` to check the Core version. Declare the minimum
   Core version in `SKILL.md` `engines.zylos` instead
   ([COMPONENT-SPEC.md 3.1.1](../COMPONENT-SPEC.md#311-minimum-core-version-engineszylos)).
-  Core checks that field from the release that introduces the component
-  sandbox; older Core ignores it. A component whose `SKILL.md` tells the
-  agent to use `zylos component exec` needs that release anyway, so declare
-  at least it there.
+  Core checks that field from the release that adds `zylos component exec`;
+  older Core ignores it. A component whose `SKILL.md` tells the agent to use
+  `zylos component exec` needs that release anyway, so declare at least it
+  there.
 - `pre-upgrade` runs from the staged new version mounted at
   `/zylos/component`.
 - `rollback` is the new version's hook. Core runs it when an upgrade fails
@@ -733,7 +744,7 @@ zylos add <name> --sandbox           # Sandbox mode; review the preview
 zylos add <name> --sandbox --approve <digest>   # install what the preview showed
 zylos list                           # shows each component's install mode
 zylos component exec <name> -- <bin-command> ...   # each documented command
-printf '%s\n' '{}' | zylos component setup <name>   # rerun configuration; must change nothing
+printf '%s\n' '{}' | zylos component setup <name>   # rerun configuration; must keep the existing configuration
 zylos sandbox status
 zylos sandbox profile <name>         # what was granted
 zylos sandbox denied                 # requests the sandbox refused

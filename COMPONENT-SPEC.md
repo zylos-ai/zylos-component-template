@@ -728,9 +728,7 @@ directory without `./` (`hooks/post-install.js`); sandboxed upgrades refuse
 Hooks must not run the `zylos` command. It does not exist inside the
 component sandbox, so a hook that calls it, for example `zylos --version`
 to check the Core version, fails there. Declare the minimum Core version in
-`engines.zylos` (3.1.1) instead. A component that also supports Core older
-than __CORE_SANDBOX_VERSION__ may keep its own version check, but must skip
-it when the `zylos` command is not found.
+`engines.zylos` (3.1.1) instead.
 
 ### 5.2 configure.js
 
