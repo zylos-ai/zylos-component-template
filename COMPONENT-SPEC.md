@@ -166,7 +166,7 @@ Component documentation...
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
 | bin | No | Commands the agent runs, as `name: relative/script/path`. Names match `^[a-z0-9][a-z0-9._-]*$` and are not `pm2`, `tmux`, `git`, `npm`, `node`, `ps`, `zylos` or `bwrap`. The agent calls them as `zylos component exec <component> -- <name>` (see [references/sandbox.md](./references/sandbox.md#agent-commands-exec-and-the-shared-directory)) |
 | provides | No | Local provider protocol declaration, required for speech and inference providers (see 3.2 and 3.3) |
-| sandbox | No | Access the component requests for the component sandbox: `env`, `domains`, `dashboard_api`, `public_web.routes`, and `system_packages` for system software. A request, not a grant: the owner approves each item. For an eligible service component, the section (even empty) makes Sandbox mode the default for new installs; `system_packages` keeps it on the host. Fields and rules: [references/sandbox.md](./references/sandbox.md#declaring-what-the-component-needs) |
+| sandbox | No | Access the component requests for the component sandbox: `env`, `domains`, `dashboard_api` and `public_web.routes`. A request, not a grant: the owner approves each item. For an eligible service component, the section (even empty) makes Sandbox mode the default for new installs. Separately, `system_packages` declares system software the component needs and keeps it on the host. Fields and rules: [references/sandbox.md](./references/sandbox.md#declaring-what-the-component-needs) |
 
 #### 3.1.1 Minimum Core version (`engines.zylos`)
 
