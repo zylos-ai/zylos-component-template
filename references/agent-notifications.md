@@ -52,8 +52,10 @@ control usually only makes sense in one specific conversation:
   interrupting;
 - openmax's "unread DM" reminder goes to the session of that DM.
 
-Use `origin` only for a notice that genuinely belongs to no session, and only
-on the host: the sandbox refuses controls for `origin`. A notice that belongs
+Use `origin` only for a notice that genuinely belongs to no session. In
+Sandbox mode a control to `origin` is accepted only when the instance is
+explicitly in single-session mode, and it still needs the `enqueue` grant (see
+[sandbox.md](./sandbox.md#c4-inside-the-sandbox)). A notice that belongs
 to no session is usually better as an ordinary message without a reply
 address (above), which works in both places. In single mode after migration
 the only target is `origin`.
@@ -63,7 +65,7 @@ before passing it to `--group`: run `c4-db.js namespace ensure <component>`
 once, then `c4-db.js session-group <component> --session-group <local group>`.
 Do not use `namespace get`, and do not build the name from the component name:
 Core may assign a different namespace. The same commands work on the host and
-in the [sandbox](./sandbox.md#c4-inside-the-sandbox) (Core 1.1.0 and later).
+in the [component sandbox](./sandbox.md#c4-inside-the-sandbox).
 
 **Acknowledgement deadline.** A targeted control that keeps the ack suffix must
 pass `--ack-deadline <seconds>`; otherwise Core rejects it with

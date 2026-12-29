@@ -72,7 +72,7 @@ This document defines the development specification for Zylos components, based 
 3. **Secrets in config.json**: `~/zylos/components/<component>/config.json` (mark `sensitive: true` in SKILL.md)
 4. **Code can be overwritten on upgrade, data is preserved**
 5. **Tests never ship**: zylos installs from the GitHub source archive, and `.gitattributes` `export-ignore` keeps `test/` (and any `__tests__/`, `*.test.js`) out of it, so fake tokens and mock binaries in fixtures never reach users' security scanners. Runtime code must not read anything under `test/`
-6. **Paths from `ZYLOS_DIR`**: resolve `~/zylos` as `process.env.ZYLOS_DIR` with a `~/zylos` fallback, never from `HOME` alone. In the Core 1.1.0 component sandbox the code is mounted read-only at `/zylos/component`, the data directory read-write at `/zylos/data` (both also under their usual names below `/zylos`), and nothing else from the host; see [references/sandbox.md](./references/sandbox.md)
+6. **Paths from `ZYLOS_DIR`**: resolve `~/zylos` as `process.env.ZYLOS_DIR` with a `~/zylos` fallback, never from `HOME` alone. In the component sandbox the code is mounted read-only at `/zylos/component`, the data directory read-write at `/zylos/data` (both also under their usual names below `/zylos`), and nothing else from the host; see [references/sandbox.md](./references/sandbox.md)
 
 ---
 
@@ -86,6 +86,9 @@ name: <component-name>
 version: x.y.z
 description: Component description
 type: communication | capability | utility | provider
+
+engines:
+  zylos: ">=x.y.z"                      # Optional: minimum Zylos Core version (top level)
 
 lifecycle:
   npm: true                              # Whether npm install needed
@@ -121,6 +124,17 @@ http_routes:                              # Optional: browser-facing HTTP routes
     type: reverse_proxy
     target: localhost:3000
     strip_prefix: /<component>
+
+sandbox:                                  # Optional: access requested for the component sandbox; see references/sandbox.md
+  env: [<COMPONENT>_API_BASE]             # .env variables passed in
+  domains: [api.example.com]              # outbound hosts
+  dashboard_api:                          # Dashboard API actions
+    - action: groups.read
+      scope: own_channel
+  public_web:
+    routes: [/<component>]                # inbound paths forwarded to the component
+  persistent_home: true                   # keep HOME across runs (a login or config kept there)
+  # system_packages: { apt: [chromium] }  # system software it needs; keeps the component on the host
 ---
 
 # Component Name
@@ -136,6 +150,7 @@ Component documentation...
 | version | Yes | Version number (semver) |
 | description | Yes | Short description |
 | type | Yes | Component type |
+| engines.zylos | No | Minimum Zylos Core version, as a quoted `">=x.y.z"` (see 3.1.1) |
 | lifecycle.npm | No | Whether npm install needed, default true |
 | lifecycle.service.type | No | Service manager (pm2) |
 | lifecycle.service.name | No | PM2 service name |
@@ -150,7 +165,55 @@ Component documentation...
 | next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
+| bin | No | Commands the agent runs, as `name: relative/script/path`. Names match `^[a-z0-9][a-z0-9._-]*$` and are not `pm2`, `tmux`, `git`, `npm`, `node`, `ps`, `zylos` or `bwrap`. Document them by name only; Core runs them for the agent in the component's current mode (see [references/sandbox.md](./references/sandbox.md#agent-commands-exec-and-the-shared-directory)) |
 | provides | No | Local provider protocol declaration, required for speech and inference providers (see 3.2 and 3.3) |
+| sandbox | No | Access the component requests for the component sandbox: `env`, `domains`, `dashboard_api` and `public_web.routes`. A request, not a grant: the owner approves each item. `persistent_home: true` keeps the sandbox `HOME` across runs; it is not a permission item. For an eligible service component, the section (even empty) makes Sandbox mode the default for new installs. Separately, `system_packages` declares system software the component needs and keeps it on the host. Fields and rules: [references/sandbox.md](./references/sandbox.md#declaring-what-the-component-needs) |
+
+#### 3.1.1 Minimum Core version (`engines.zylos`)
+
+Declare the oldest Zylos Core the component works with at the top level of
+the frontmatter, not under `c4:` or `lifecycle:`:
+
+```yaml
+engines:
+  zylos: ">=x.y.z"
+```
+
+Declare it only when the component cannot work on an older Core, and keep a
+component working on older Core where you can, so owners can upgrade it
+without upgrading Core first. Core releases from before this check ignore the
+field, so it cannot make their owners upgrade Core; only releases that
+implement the check act on it.
+
+- The only accepted form is `>=` followed by a full SemVer version
+  `X.Y.Z`, optionally with a prerelease or build suffix; a space after `>=`
+  is allowed. Quote the value: an unquoted value starting with `>` is YAML
+  block syntax and the frontmatter fails to parse. It means "this version or
+  later". Versions compare by SemVer precedence, so Core `X.Y.Z-beta.1` is
+  older than `>=X.Y.Z`; to support a prerelease Core, declare
+  `>=X.Y.Z-beta.1`.
+- Core releases that implement the check run it on `zylos add`
+  and on every upgrade, after downloading the package and before any of its
+  code, hooks or dependency installs run, on the host and in the sandbox
+  alike.
+  A Core older than the declared version refuses with
+  `CORE_VERSION_TOO_OLD` and leaves the installed version untouched; the
+  owner runs `zylos upgrade --self` first. Moving an installed component
+  into the sandbox does not check it again.
+- Anything else under `engines.zylos` (`^`, `~` or `>` ranges, a bare
+  version, a version without its patch number such as `>=2.0`, a `v` prefix,
+  a number, `null`) is refused with `INVALID_ENGINES_ZYLOS`, and so is an
+  `engines` that is not a mapping. Other keys under `engines`, such as
+  `node`, are ignored.
+- If Core cannot read its own version, or the version it reads is not valid
+  SemVer, a component with a valid `engines.zylos` is refused with
+  `CORE_VERSION_UNREADABLE` rather than skip the check.
+- There is no check when `engines` is absent, or when it is a mapping without
+  `zylos`. Frontmatter that fails to parse skips this check and is reported
+  by the install or upgrade itself.
+- Older Core ignores the field. Do not check the
+  Core version from a hook instead: hooks cannot run `zylos` in the sandbox
+  (see [5.1](#51-file-format)).
 
 ### 3.2 Speech Provider Protocol v1
 
@@ -168,8 +231,9 @@ provides:
 `provides`. Protocol 1 accepts a non-empty list of distinct capabilities
 (`stt`, `tts`, and `infer` as described in 3.3) and a target of `localhost:<port>` or `127.0.0.1:<port>`,
 with a port from 1 to 65535. Core validates this declaration on install and
-upgrade. Providers run on the host in phase 1. Core rejects components declaring
-`provides` through `zylos add --sandbox`, sandboxed upgrades and
+upgrade. A component with `provides` always runs on the host: a default
+install puts it there even if it has a `sandbox:` section, and Core rejects
+it through `zylos add --sandbox`, sandboxed upgrades and
 `zylos sandbox enable`. The requirement to run unchanged under the
 [component sandbox](./references/sandbox.md) excludes providers. Older Core versions ignore
 `provides` and install the component normally.
@@ -674,8 +738,17 @@ WebSocket handshakes follow the additional rules in [§4.6](#46-long-lived-conne
 
 ### 5.1 File Format
 
-- **Recommended**: Node.js script (.js)
-- **Supported**: Shell script (.sh or no extension)
+Every hook is a Node.js script inside the component
+directory. Core runs each one as `node <script>`, on the host and in the
+sandbox, so a shell script fails. Write the path relative to the component
+directory without `./` (`hooks/post-install.js`), and the same for the
+service `entry`; sandboxed upgrades refuse `./hooks/post-install.js` with
+`INVALID_UPGRADE_SCRIPT`.
+
+Hooks must not run the `zylos` command. It cannot reach Core inside the
+component sandbox, so a hook that calls it, for example `zylos --version`
+to check the Core version, fails there. Declare the minimum Core version in
+`engines.zylos` (3.1.1) instead.
 
 ### 5.2 configure.js
 
@@ -695,7 +768,8 @@ Contract:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const configPath = path.join(process.env.HOME, 'zylos/components/<component>/config.json');
+const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const configPath = path.join(zylosDir, 'components/<component>/config.json');
 const input = await new Promise((resolve, reject) => {
   let data = '';
   process.stdin.setEncoding('utf8');
@@ -731,8 +805,8 @@ Executed after installation, used for:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/<component>');
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const DATA_DIR = path.join(ZYLOS_DIR, 'components/<component>');
 
 const DEFAULT_CONFIG = {
   enabled: true,
@@ -784,7 +858,8 @@ Use it for:
 import fs from 'node:fs';
 import path from 'node:path';
 
-const configPath = path.join(process.env.HOME, 'zylos/components/<component>/config.json');
+const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const configPath = path.join(zylosDir, 'components/<component>/config.json');
 
 if (fs.existsSync(configPath)) {
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -1038,19 +1113,21 @@ The authoritative rules are in Core's [multi-session reclaim reference](https://
 const path = require('path');
 const os = require('os');
 
+const zylosDir = process.env.ZYLOS_DIR || path.join(os.homedir(), 'zylos');
+
 module.exports = {
   apps: [{
     name: 'zylos-<component>',
     script: 'src/index.js',
-    cwd: path.join(os.homedir(), 'zylos/.claude/skills/<component>'),
+    cwd: path.join(zylosDir, '.claude/skills/<component>'),
     env: {
       NODE_ENV: 'production'
     },
     autorestart: true,
     max_restarts: 10,
     restart_delay: 5000,
-    error_file: path.join(os.homedir(), 'zylos/components/<component>/logs/error.log'),
-    out_file: path.join(os.homedir(), 'zylos/components/<component>/logs/out.log'),
+    error_file: path.join(zylosDir, 'components/<component>/logs/error.log'),
+    out_file: path.join(zylosDir, 'components/<component>/logs/out.log'),
     log_date_format: 'YYYY-MM-DD HH:mm:ss'
   }]
 };
