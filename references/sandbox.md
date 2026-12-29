@@ -129,7 +129,7 @@ sandbox:
 |---|---|---|
 | `env` | These `.env` variables are passed in; all others are invisible | Not restricted |
 | `domains` | Outbound hosts; `*.example.com` is supported; a bare `*` is highlighted to the owner | Not restricted |
-| `dashboard_api` | Dashboard API actions. The per-channel actions `groups.read`, `groups.control` and `schedules.read` need a `scope` naming your own channel (write `scope: own_channel`) and are limited to it; no other action takes a `scope`. `instance.read` is always granted, so do not request it. Sensitive actions are marked for the owner. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced: `instance.read` and the requested `instance.settings.request`, `groups.counts`, `usage.read`, `stt.use`, `tts.use` and `infer.use` apply by default; every other action applies only after the owner grants it |
+| `dashboard_api` | Dashboard API actions. The per-channel actions `groups.read`, `groups.control` and `schedules.read` need a `scope` naming your own channel (write `scope: own_channel`) and are limited to it; no other action takes a `scope`. `instance.read` is always granted, so do not request it. Sensitive actions are marked for the owner. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Applied by the component's self-reported name, so not a security boundary: `instance.read` and the requested `instance.settings.request`, `groups.counts`, `usage.read`, `stt.use`, `tts.use` and `infer.use` apply by default; every other action applies only after the owner grants it |
 | `public_web.routes` | Inbound paths forwarded to the component | Same as without the sandbox |
 | `persistent_home` | Not a grant: `true` keeps `HOME` across runs ([HOME](#home)). Not on the approval card | No effect |
 
@@ -158,7 +158,7 @@ sandbox:
   items.
 - Ask only for what the component uses. A refused item must not break the
   component's core function; report the missing grant clearly.
-- `dashboard_api` is enforced in Host mode too, so declare it even if you
+- `dashboard_api` applies in Host mode too, so declare it even if you
   expect Host mode.
 - Some access cannot be requested in `SKILL.md`: extra mounted directories,
   `control.allowActions` (ordinary `enqueue` controls),
