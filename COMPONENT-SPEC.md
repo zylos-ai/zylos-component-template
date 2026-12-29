@@ -783,9 +783,15 @@ const input = await new Promise((resolve, reject) => {
   process.stdin.on('error', reject);
 });
 
-const collected = JSON.parse(input);
+// JSON.parse errors quote part of the input, which may hold secrets.
+function parseJson(text, what) {
+  try { return JSON.parse(text); }
+  catch { console.error(`[configure] ${what} is not valid JSON`); process.exit(1); }
+}
+
+const collected = parseJson(input, 'Configure input');
 const config = fs.existsSync(configPath)
-  ? JSON.parse(fs.readFileSync(configPath, 'utf8'))
+  ? parseJson(fs.readFileSync(configPath, 'utf8'), configPath)
   : { enabled: true };
 
 for (const [key, value] of Object.entries(collected)) {
@@ -867,7 +873,14 @@ const zylosDir = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
 const configPath = path.join(zylosDir, 'components/<component>/config.json');
 
 if (fs.existsSync(configPath)) {
-  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  } catch (err) {
+    // JSON.parse errors quote part of the file, which may hold secrets.
+    console.error(`[post-upgrade] ${err instanceof SyntaxError ? 'config.json is not valid JSON' : err.message}`);
+    process.exit(1);
+  }
   let migrated = false;
 
   // Migration: Add new field
