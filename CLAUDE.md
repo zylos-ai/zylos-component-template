@@ -95,7 +95,7 @@ Read the type-specific guide:
 - **Capability / Utility**: See [references/capability.md](./references/capability.md) — service pattern, CLI tool pattern
 - **Provider**: See [COMPONENT-SPEC §3.2](./COMPONENT-SPEC.md#32-speech-provider-protocol-v1) (speech) and [§3.3](./COMPONENT-SPEC.md#33-inference-provider-protocol-v1) (inference). Install on the host only.
 - **Any type that calls a model**: See [references/inference.md](./references/inference.md) — `infer.use` and quota in SKILL.md, the Dashboard socket, choosing a provider and model, timeouts and retries
-- **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the Core 1.1.0 component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
+- **Communication / Capability / Utility**: See [references/sandbox.md](./references/sandbox.md) — running unchanged in the component sandbox: paths from `ZYLOS_DIR`, what is mounted, network and C4 limits, the `SKILL.md` `sandbox:` requests
 
 ### Step 6: Update SKILL.md
 
@@ -349,8 +349,8 @@ import fs from 'fs';
 import path from 'path';
 
 const LOG_PREFIX = '[<component>]';
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/<component>');
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+const DATA_DIR = path.join(ZYLOS_DIR, 'components/<component>');
 const configPath = path.join(DATA_DIR, 'config.json');
 
 console.log(`${LOG_PREFIX} Running post-upgrade migrations...`);
@@ -418,6 +418,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] PM2 can manage the service (`pm2 start ecosystem.config.cjs`)
 - [ ] Notices to the agent follow [references/agent-notifications.md](./references/agent-notifications.md): ordinary message if it should feed Memory Sync, otherwise a control; every `c4-control.js enqueue` passes `--group` (the session the control relates to) unless config is readable and has no `session_mode`, and uses only options the sandbox client accepts
 - [ ] Runs unchanged in the component sandbox ([references/sandbox.md](./references/sandbox.md) "Acceptance"): no path built from `HOME` without `ZYLOS_DIR`; needed access declared in SKILL.md `sandbox:` or the README
+- [ ] Every agent command in SKILL.md is a `bin` entry written as `zylos component exec <name> -- <command>`, with no path to the component's own files; the service entry and every hook are Node.js scripts
 - [ ] (communication) scripts/send.js sends text and media, sends a body with its files as one native message (`sendWithAttachments`), and, if the component publishes or registers files, `allowAttachment` allows only its own locations (see references/communication.md "Message Sending")
 - [ ] (communication) Messages forwarded to C4 via `formatMessage()` (channel-standards.md 11.6), `CHANNEL_TAG` set
 - [ ] (communication) `sessionGroupFromEndpoint` implemented with a mapping test; `scripts/session-group.js <endpoint>` prints the same group the receiver sends (see references/communication.md "Session Groups")
