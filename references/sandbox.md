@@ -65,7 +65,7 @@ system software it needs under `sandbox.system_packages` (for example
 The owner chooses the mode:
 
 ```bash
-zylos add <name>             # default mode (rules above); in Sandbox mode shows the permission card
+zylos add <name>             # default mode (rules above); in Sandbox mode prints a preview first
 zylos add <name> --sandbox   # force Sandbox mode; error if the component is not eligible
 zylos add <name> --host      # force Host mode
 zylos add <name> --check     # preview the mode and the requested permissions; install nothing
@@ -125,19 +125,20 @@ sandbox:
 |---|---|---|
 | `env` | These `.env` variables are passed in; all others are invisible | Not restricted |
 | `domains` | Outbound hosts; `*.example.com` is supported; a bare `*` is highlighted to the owner | Not restricted |
-| `dashboard_api` | Dashboard API actions. The per-channel actions `groups.read`, `groups.control` and `schedules.read` need `scope: own_channel` and are limited to your own channel; no other action takes a `scope`. `instance.read` is always granted, so do not request it. Sensitive actions are marked for the owner. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced: `instance.read` and the requested `instance.settings.request`, `groups.counts`, `usage.read`, `stt.use`, `tts.use` and `infer.use` apply by default; every other action applies only after the owner grants it |
+| `dashboard_api` | Dashboard API actions. The per-channel actions `groups.read`, `groups.control` and `schedules.read` need a `scope` naming your own channel (write `scope: own_channel`) and are limited to it; no other action takes a `scope`. `instance.read` is always granted, so do not request it. Sensitive actions are marked for the owner. `terminal.control`, `conversations.send` and `conversations.mark_read` are never granted | Enforced: `instance.read` and the requested `instance.settings.request`, `groups.counts`, `usage.read`, `stt.use`, `tts.use` and `infer.use` apply by default; every other action applies only after the owner grants it |
 | `public_web.routes` | Inbound paths forwarded to the component | Same as without the sandbox |
 
-- At install, the owner sees each item on a card, checked by default, and
-  can uncheck any of them. Only checked items are granted; `zylos add --yes`
+- When the agent installs a component, it shows the owner an approval card
+  with each item checked by default, and the owner can uncheck any of them. Only checked items are granted; `zylos add --yes`
   in Sandbox mode grants every requested item. In Host mode only the
   Dashboard actions that need a grant are selectable, and only
   `--approve <digest>` grants them (`--yes` installs without them). The owner
   can later allow more, including domains you did not request.
 - An entry Core cannot parse (a malformed name, domain or route, or a
-  per-channel action without `scope: own_channel`) is dropped without an
-  error, and other keys under `sandbox:` are ignored. Check that `zylos add <name> --check` lists
-  every item you meant to request.
+  per-channel action whose `scope` is missing or names another channel) is
+  dropped without an error, and other keys under `sandbox:` are ignored.
+  Check that `zylos add <name> --check` lists every item you meant to
+  request.
 - On upgrade, the owner confirms only the items the new version adds. In
   Sandbox mode the owner must also approve an upgrade that changes
   `lifecycle`, `hooks`, `sandbox.hooks`, `c4`, `http_routes` or `bin`,
