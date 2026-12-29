@@ -88,7 +88,7 @@ description: Component description
 type: communication | capability | utility | provider
 
 engines:
-  zylos: ">=__CORE_SANDBOX_VERSION__"    # Optional: minimum Zylos Core version (top level)
+  zylos: ">=x.y.z"                      # Optional: minimum Zylos Core version (top level)
 
 lifecycle:
   npm: true                              # Whether npm install needed
@@ -164,7 +164,7 @@ Component documentation...
 | next-steps | No | Top-level string: what the installer (agent or person) should do after `zylos add`, for example asking the user for a token. `zylos add --json` passes it to the agent as `skill.nextSteps`. Not under `lifecycle`, which holds only what zylos runs itself. |
 | dependencies | No | Dependencies on other components |
 | http_routes | No | Browser-facing HTTP routes managed by Zylos Caddy |
-| bin | No | Commands the agent runs, as `name: relative/script/path`. Names match `^[a-z0-9][a-z0-9._-]*$` and are not `pm2`, `tmux`, `git`, `npm`, `node`, `ps`, `zylos` or `bwrap`. The agent calls them as `zylos component exec <component> -- <name>` (see [references/sandbox.md](./references/sandbox.md#agent-commands-exec-and-the-shared-directory)) |
+| bin | No | Commands the agent runs, as `name: relative/script/path`. Names match `^[a-z0-9][a-z0-9._-]*$` and are not `pm2`, `tmux`, `git`, `npm`, `node`, `ps`, `zylos` or `bwrap`. Document them by name only; Core runs them for the agent in the component's current mode (see [references/sandbox.md](./references/sandbox.md#agent-commands-exec-and-the-shared-directory)) |
 | provides | No | Local provider protocol declaration, required for speech and inference providers (see 3.2 and 3.3) |
 | sandbox | No | Access the component requests for the component sandbox: `env`, `domains`, `dashboard_api` and `public_web.routes`. A request, not a grant: the owner approves each item. For an eligible service component, the section (even empty) makes Sandbox mode the default for new installs. Separately, `system_packages` declares system software the component needs and keeps it on the host. Fields and rules: [references/sandbox.md](./references/sandbox.md#declaring-what-the-component-needs) |
 
@@ -175,7 +175,7 @@ the frontmatter, not under `c4:` or `lifecycle:`:
 
 ```yaml
 engines:
-  zylos: ">=__CORE_SANDBOX_VERSION__"
+  zylos: ">=x.y.z"
 ```
 
 - The only accepted form is `>=` followed by a full SemVer version
@@ -185,9 +185,10 @@ engines:
   later". Versions compare by SemVer precedence, so Core `X.Y.Z-beta.1` is
   older than `>=X.Y.Z`; to support a prerelease Core, declare
   `>=X.Y.Z-beta.1`.
-- Core __CORE_SANDBOX_VERSION__ and later check it on `zylos add` and on
-  every upgrade, after downloading the package and before any of its code,
-  hooks or dependency installs run, on the host and in the sandbox alike.
+- Core releases that include the component sandbox check it on `zylos add`
+  and on every upgrade, after downloading the package and before any of its
+  code, hooks or dependency installs run, on the host and in the sandbox
+  alike.
   A Core older than the declared version refuses with
   `CORE_VERSION_TOO_OLD` and leaves the installed version untouched; the
   owner runs `zylos upgrade --self` first. Moving an installed component
@@ -203,7 +204,7 @@ engines:
 - There is no check when `engines` is absent, or when it is a mapping without
   `zylos`. Frontmatter that fails to parse skips this check and is reported
   by the install or upgrade itself.
-- Core older than __CORE_SANDBOX_VERSION__ ignores the field. Do not check the
+- Older Core ignores the field. Do not check the
   Core version from a hook instead: hooks cannot run `zylos` in the sandbox
   (see [5.1](#51-file-format)).
 
@@ -733,10 +734,11 @@ WebSocket handshakes follow the additional rules in [§4.6](#46-long-lived-conne
 Every hook is a Node.js script inside the component
 directory. Core runs each one as `node <script>`, on the host and in the
 sandbox, so a shell script fails. Write the path relative to the component
-directory without `./` (`hooks/post-install.js`); sandboxed upgrades refuse
-`./hooks/post-install.js` with `INVALID_UPGRADE_SCRIPT`.
+directory without `./` (`hooks/post-install.js`), and the same for the
+service `entry`; sandboxed upgrades refuse `./hooks/post-install.js` with
+`INVALID_UPGRADE_SCRIPT`.
 
-Hooks must not run the `zylos` command. It does not exist inside the
+Hooks must not run the `zylos` command. It cannot reach Core inside the
 component sandbox, so a hook that calls it, for example `zylos --version`
 to check the Core version, fails there. Declare the minimum Core version in
 `engines.zylos` (3.1.1) instead.

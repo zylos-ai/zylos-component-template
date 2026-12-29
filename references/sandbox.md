@@ -19,10 +19,10 @@ Where this page and Core differ, Core wins.
    directory of your commands. Your code directory is read-only, and nothing
    else under `~/zylos` is there.
 3. Expose every command the agent runs as a `bin` entry in `SKILL.md`, and
-   document it as `zylos component exec <component> -- <command>`.
-4. Tell the agent to put input files in `~/zylos/workspace/share/<component>/`
-   and pass only the filename. Read input and write output relative to the
-   current directory.
+   document it by its command name only, the same in both modes.
+4. Read input files and write output relative to the current directory.
+   Core sets it, and tells the agent where to put files, so do not document
+   file locations.
 5. Talk to Core only through the mounted clients (`c4-receive.js`,
    `c4-send.js`, `c4-control.js`, `c4-db.js`, `c4-owner-notice.js`,
    `upgrade-request.js`). Never open `c4.db` or a host port directly.
@@ -65,7 +65,7 @@ system software it needs under `sandbox.system_packages` (for example
 The owner chooses the mode:
 
 ```bash
-zylos add <name>             # default mode (rules above); shows the permission card
+zylos add <name>             # default mode (rules above); in Sandbox mode shows the permission card
 zylos add <name> --sandbox   # force Sandbox mode; error if the component is not eligible
 zylos add <name> --host      # force Host mode
 zylos add <name> --check     # preview the mode and the requested permissions; install nothing
@@ -86,9 +86,11 @@ An installed component is never moved automatically, not even when an
 upgrade makes it eligible. The owner moves it in the Dashboard ("Run in
 sandbox" / "Run on host") or with `zylos sandbox enable <name> [--approve
 <digest>] [--decline <id>]...` and `zylos sandbox disable <name>`. Moving it
-into the sandbox needs the component to run as exactly one PM2 app, the
-one `lifecycle.service` names; it reinstalls dependencies inside the sandbox, and
-falls back to the host on failure. Each mode has its own `HOME`, and logins
+into the sandbox needs the same conditions as a default Sandbox install
+(above), so a component without `sandbox:` can never be moved there, and the
+component must run as exactly one PM2 app, the one `lifecycle.service`
+names. Core reinstalls dependencies inside the sandbox, and falls back to
+the host on failure. Each mode has its own `HOME`, and logins
 kept there do not move between modes: after moving to a mode where it has
 never logged in, the component must log in again.
 
@@ -132,9 +134,9 @@ sandbox:
   Dashboard actions that need a grant are selectable, and only
   `--approve <digest>` grants them (`--yes` installs without them). The owner
   can later allow more, including domains you did not request.
-- An entry Core cannot parse (a malformed name, domain or route, or a `scope`
-  where it does not belong) is dropped without an error, and other keys
-  under `sandbox:` are ignored. Check that `zylos add <name> --check` lists
+- An entry Core cannot parse (a malformed name, domain or route, or a
+  per-channel action without `scope: own_channel`) is dropped without an
+  error, and other keys under `sandbox:` are ignored. Check that `zylos add <name> --check` lists
   every item you meant to request.
 - On upgrade, the owner confirms only the items the new version adds. In
   Sandbox mode the owner must also approve an upgrade that changes
@@ -161,57 +163,50 @@ sandbox:
 
 ## Agent commands: exec and the shared directory
 
-The agent runs every component command through one entry point, in both
-modes:
+Core runs every component command the agent calls through one entry point,
+in both modes:
 
 ```bash
 zylos component exec <component> -- <command> [args...]
 ```
 
-In Host mode the command runs directly on the host. In Sandbox mode it runs
-inside the component's running service sandbox, with the service's login
-state and grants. In both modes the working directory is the component's
-shared directory, `~/zylos/workspace/share/<component>/`. Core creates it,
-and in Sandbox mode mounts it writable at the same path. Files the agent
-puts there are visible to the running service at once.
+The agent's system instructions tell it to add this prefix and to exchange
+files through the component's shared directory,
+`~/zylos/workspace/share/<component>/`. Your documentation does not need to
+mention either. In Host mode the command runs directly on the host. In
+Sandbox mode it runs inside the component's running service sandbox, with
+the service's login state and grants. In both modes the working directory
+is the shared directory. Core creates it, and in Sandbox mode mounts it
+writable at the same path, so files there are visible to the running service
+at once.
 
 ### What to write in SKILL.md
 
-Document every command with `zylos component exec`, and tell the agent to use
-the shared directory for files:
+Declare each command in `bin` and document it by its command name only.
+Write one form for both modes; do not mention exec, the mode or where files
+go:
 
 ````markdown
 ## Usage
 
-Always run commands through `zylos component exec`:
-
 ```bash
-zylos component exec my-component -- my-cli status
-```
-
-Put input files in `~/zylos/workspace/share/my-component/` and pass only the
-filename. Outputs are written to the same directory. Use a filename that does
-not exist yet for outputs. Delete files there when you no longer need them.
-
-```bash
-cp ~/zylos/workspace/report.pdf ~/zylos/workspace/share/my-component/
-zylos component exec my-component -- my-cli upload --file report.pdf
-zylos component exec my-component -- my-cli download --id <id> --output result.pdf
-# result: ~/zylos/workspace/share/my-component/result.pdf
+my-cli status
+my-cli upload --file report.pdf
+my-cli download --id <id> --output result.pdf
 ```
 ````
 
 Do not document `node ~/zylos/.claude/skills/<component>/scripts/...` or
 any other path to your own files for agent commands. Such a command runs on
 the host, outside the sandbox, without any warning. Declare the script in
-`bin` and document the exec form instead.
+`bin` and document its name instead.
 
 A communication component's `scripts/session-group.js` is a special case.
 Core runs it itself, inside the service sandbox in Sandbox mode, for receive
 routing, sends and scheduled tasks, so the agent rarely needs it. If you
 document it for the agent, declare it in `bin` (for example
-`my-component-session-group: scripts/session-group.js`) and show the exec
-form.
+`my-component-session-group: scripts/session-group.js`) and document that
+name.
 
 ### Make commands work under exec
 
@@ -266,17 +261,17 @@ form.
   waits up to 10 seconds. A restart or upgrade waits up to 5 seconds for
   running commands, then stops them.
 - **Leave the shared directory in place.** Never delete or recreate
-  `share/<component>/`. If it is replaced, exec refuses commands (exit 69)
-  until the service restarts. Do not keep state there; use the data
-  directory.
+  `share/<component>/`. In Sandbox mode, if it is replaced, exec refuses
+  commands (exit 69) until the service restarts. Do not keep state there;
+  use the data directory.
 
 ### Command entries and shared names
 
 In both modes Core writes an entry for each valid `bin` name into
 `~/zylos/bin`, which is on the agent's `PATH`. The entry calls `zylos
 component exec` for the component that declares the name, so a bare
-`my-cli status` still runs in the component's current mode. Document the
-exec form anyway:
+`my-cli status` runs in the component's current mode even when the agent
+leaves out the prefix. A bare name does not always reach your command:
 
 - When two installed components declare the same name, a direct call is
   refused. The entry runs nothing, prints one `zylos component exec
@@ -576,9 +571,10 @@ applies these limits:
 "Own group" for a control means, in multi-session mode: a full group name in
 your component's namespace, not `origin`, that already has a session record.
 A group currently hosted by another group is refused unless the owner lists
-it in the profile's `control.hostedTargets`; the control then goes to the
-hosting group. A conversation whose session has never been created cannot
-receive a sandbox control yet; send an ordinary message instead. When the
+it in the profile's `control.hostedTargets` and the instance is explicitly in
+multi-session mode; the control then goes to the hosting group. A
+conversation whose session has never been created cannot receive a sandbox
+control yet; send an ordinary message instead. When the
 instance is explicitly in single-session mode, `origin` and any group in your
 namespace are accepted, and the control goes to `origin`. If Core cannot read
 the session mode, the multi-session rules apply. Always pass the full group name. Get it
@@ -657,10 +653,7 @@ the same mounts, but with no `env` variables.
   example `zylos --version` to check the Core version. Declare the minimum
   Core version in `SKILL.md` `engines.zylos` instead
   ([COMPONENT-SPEC.md 3.1.1](../COMPONENT-SPEC.md#311-minimum-core-version-engineszylos)).
-  Core checks that field from the release that adds `zylos component exec`;
-  older Core ignores it. A component whose `SKILL.md` tells the agent to use
-  `zylos component exec` needs that release anyway, so declare at least it
-  there.
+  Older Core ignores that field.
 - `pre-upgrade` runs from the staged new version mounted at
   `/zylos/component`.
 - `rollback` is the new version's hook. Core runs it when an upgrade fails
@@ -672,9 +665,9 @@ the same mounts, but with no `env` variables.
   for 5 seconds within 30 seconds, or the upgrade is rolled back.
 - Core runs every lifecycle hook as `node <script>`, in both modes, so each
   hook must be a Node.js script; a shell script fails.
-- Write hook paths relative to the component directory without `./`
-  (`hooks/post-install.js`), pointing at a regular file, not a symlink.
-  Sandbox upgrades refuse `./hooks/post-install.js` with
+- Write hook paths and the service `entry` relative to the component
+  directory without `./` (`hooks/post-install.js`), pointing at a regular
+  file, not a symlink. Sandbox upgrades refuse `./hooks/post-install.js` with
   `INVALID_UPGRADE_SCRIPT`.
 - The hook rules in [COMPONENT-SPEC.md](../COMPONENT-SPEC.md#5-hooks-specification)
   apply unchanged.
@@ -771,9 +764,9 @@ Read the service logs in `~/zylos/components/<name>/logs/`.
   `ZYLOS_DIR` first.
 - The component works in Sandbox mode and in Host mode; in both, it reads its
   config, writes its data, and its C4 calls succeed.
-- Every agent command in `SKILL.md` is a `bin` entry written as
-  `zylos component exec <name> -- ...`; file arguments are filenames in
-  `~/zylos/workspace/share/<name>/`, and outputs land there.
+- Every agent command in `SKILL.md` is a `bin` entry, documented by its
+  name only, the same in both modes, without exec, the mode or file
+  locations.
 - Commands work with the shared directory as the working directory, do not
   prompt, and do not use exec's exit codes (69, 75, 125 to 127) for their own
   errors.
@@ -782,7 +775,7 @@ Read the service logs in `~/zylos/components/<name>/logs/`.
 - Install and hooks need no network beyond the npm registry and the granted
   domains, and never call `zylos`.
 - The service entry and every hook are Node.js scripts inside the component
-  directory, with hook paths written without `./`.
+  directory, with the service entry and hook paths written without `./`.
 - `zylos component setup <name>` with an empty object leaves the
   configuration unchanged.
 - `SKILL.md` gives the agent no path to the component's own files; every

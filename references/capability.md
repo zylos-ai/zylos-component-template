@@ -76,7 +76,7 @@ Redirect `next` parameters require the same rigor: reject protocols, protocol-re
 
 ### CLI Tool Pattern
 
-Some capability components provide CLI tools instead of (or in addition to) a service:
+Some capability components provide CLI tools instead of (or in addition to) a service. Declare each tool under `bin` in SKILL.md and document it by its name only; see [sandbox.md](./sandbox.md#agent-commands-exec-and-the-shared-directory):
 
 ```javascript
 #!/usr/bin/env node
