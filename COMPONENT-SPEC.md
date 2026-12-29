@@ -182,8 +182,8 @@ engines:
 Declare it only when the component cannot work on an older Core, and keep a
 component working on older Core where you can, so owners can upgrade it
 without upgrading Core first. Core releases from before this check ignore the
-field, so it cannot make their owners upgrade Core; it only refuses Core
-releases that check it and are older than the minimum.
+field, so it cannot make their owners upgrade Core; only releases that
+implement the check act on it.
 
 - The only accepted form is `>=` followed by a full SemVer version
   `X.Y.Z`, optionally with a prerelease or build suffix; a space after `>=`
