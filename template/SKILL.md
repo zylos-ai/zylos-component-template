@@ -64,6 +64,7 @@ lifecycle:
 #   dashboard_api:
 #     - action: groups.read
 #       scope: own_channel
+#   persistent_home: true   # keep HOME across runs, if the component or a CLI it runs stores a login there
 
 # Communication components only (delete both blocks for other types):
 # Core delivers each outbound message to scripts/send.js as a JSON packet on
