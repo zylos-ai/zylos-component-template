@@ -181,9 +181,9 @@ engines:
 
 Declare it only when the component cannot work on an older Core, and keep a
 component working on older Core where you can, so owners can upgrade it
-without upgrading Core first. Core versions without the component sandbox
-ignore the field, so it cannot make their owners upgrade Core; it only refuses
-Core versions that check it and are older than the minimum.
+without upgrading Core first. Core releases from before this check ignore the
+field, so it cannot make their owners upgrade Core; it only refuses Core
+releases that check it and are older than the minimum.
 
 - The only accepted form is `>=` followed by a full SemVer version
   `X.Y.Z`, optionally with a prerelease or build suffix; a space after `>=`
@@ -192,7 +192,7 @@ Core versions that check it and are older than the minimum.
   later". Versions compare by SemVer precedence, so Core `X.Y.Z-beta.1` is
   older than `>=X.Y.Z`; to support a prerelease Core, declare
   `>=X.Y.Z-beta.1`.
-- Core releases that include the component sandbox check it on `zylos add`
+- Core releases that implement the check run it on `zylos add`
   and on every upgrade, after downloading the package and before any of its
   code, hooks or dependency installs run, on the host and in the sandbox
   alike.

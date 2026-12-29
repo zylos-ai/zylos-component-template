@@ -8,7 +8,7 @@ description: >
 type: {{COMPONENT_TYPE}}  # communication | capability | utility | provider
 
 # Optional minimum Zylos Core version, checked on install and upgrade by
-# Core releases that include the component sandbox (older Core ignores it).
+# Core releases that implement the check (earlier releases ignore it).
 # Declare it only if the component cannot work on an older Core.
 # Only a quoted ">=x.y.z" is accepted. Keep it at the top level. Hooks must
 # not run `zylos --version` for this.
