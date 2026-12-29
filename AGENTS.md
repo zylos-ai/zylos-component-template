@@ -306,8 +306,8 @@ try {
 ```
 
 Anti-pattern: `try { ... } catch (e) { console.error(e); }` — this turns a
-broken upgrade into a silently-broken service. The zylos upgrade CLI relies
-on the hook's exit code to decide whether the upgrade succeeded.
+broken upgrade into a silently-broken service. A nonzero exit lets Core
+record the hook failure.
 
 The only acceptable "soft fail" is a **missing optional input** (e.g.
 credentials not yet configured): log a warning, return early with a
