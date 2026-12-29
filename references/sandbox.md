@@ -28,10 +28,10 @@ Where this page and Core differ, Core wins.
    `upgrade-request.js`). Never open `c4.db` or a host port directly.
 6. Do not try to detect the sandbox. Write behavior that is correct in both
    modes (see [Do not detect the sandbox](#do-not-detect-the-sandbox)).
-7. Request the access you need in the `SKILL.md` `sandbox:` section. For a
-   service component without a top-level `provides`, that section (even
-   empty) makes Sandbox mode the default for new installs, so add it only once the component works in the
-   sandbox.
+7. Request the access you need in the `SKILL.md` `sandbox:` section. For an
+   [eligible](#when-a-component-runs-in-the-sandbox) service component, that
+   section (even empty) makes Sandbox mode the default for new installs, so
+   add it only once the component works in the sandbox.
 8. Write the service entry and every hook as a Node.js script inside the
    component directory.
 
