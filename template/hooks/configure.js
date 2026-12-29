@@ -33,13 +33,24 @@ function readStdin() {
   });
 }
 
-function readJsonFile(filePath, fallback) {
+// JSON.parse errors quote part of the input, which may hold secrets.
+function parseJson(text, what) {
   try {
-    if (!fs.existsSync(filePath)) return { ...fallback };
-    return { ...fallback, ...JSON.parse(fs.readFileSync(filePath, 'utf8')) };
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${what} is not valid JSON`);
+  }
+}
+
+function readJsonFile(filePath, fallback) {
+  if (!fs.existsSync(filePath)) return { ...fallback };
+  let text;
+  try {
+    text = fs.readFileSync(filePath, 'utf8');
   } catch (err) {
     throw new Error(`Failed to read ${filePath}: ${err.message}`);
   }
+  return { ...fallback, ...parseJson(text, filePath) };
 }
 
 function writeJsonFile(filePath, value) {
@@ -61,7 +72,7 @@ try {
     throw new Error('Expected stdin JSON object with collected config values');
   }
 
-  const collected = JSON.parse(raw);
+  const collected = parseJson(raw, 'Configure input');
   if (!collected || Array.isArray(collected) || typeof collected !== 'object') {
     throw new Error('Configure input must be a JSON object');
   }

@@ -297,14 +297,16 @@ try {
   // ... migrations ...
   if (migrated) fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 } catch (err) {
-  console.error(`[<name>] post-upgrade failed:`, err.message);
+  // JSON.parse errors quote part of the file, which may hold secrets.
+  const reason = err instanceof SyntaxError ? 'config.json is not valid JSON' : err.message;
+  console.error(`[<name>] post-upgrade failed:`, reason);
   process.exit(1);  // never `console.warn` and return
 }
 ```
 
 Anti-pattern: `try { ... } catch (e) { console.error(e); }` — this turns a
-broken upgrade into a silently-broken service. The zylos upgrade CLI relies
-on the hook's exit code to decide whether the upgrade succeeded.
+broken upgrade into a silently-broken service. A nonzero exit lets Core
+record the hook failure.
 
 The only acceptable "soft fail" is a **missing optional input** (e.g.
 credentials not yet configured): log a warning, return early with a
@@ -388,7 +390,9 @@ try {
     console.log(`${LOG_PREFIX} No migrations needed.`);
   }
 } catch (err) {
-  console.error(`${LOG_PREFIX} post-upgrade failed:`, err.message);
+  // JSON.parse errors quote part of the file, which may hold secrets.
+  const reason = err instanceof SyntaxError ? 'config.json is not valid JSON' : err.message;
+  console.error(`${LOG_PREFIX} post-upgrade failed:`, reason);
   process.exit(1);
 }
 
@@ -410,7 +414,7 @@ console.log(`${LOG_PREFIX} post-upgrade complete.`);
 - [ ] post-upgrade.js handles config migrations
 - [ ] post-upgrade.js is idempotent (rerun on already-migrated config is a no-op)
 - [ ] post-upgrade.js preserves removed/renamed fields under `_legacy_*`
-- [ ] post-upgrade.js exits non-zero on real errors (never silently swallow)
+- [ ] Each hook declared in `lifecycle.hooks` exits nonzero on real errors (never silently swallow), prints a short reason to stderr without sensitive values, and leaves reporting the failure to Core or the caller instead of sending an owner notice
 - [ ] post-upgrade.js does not start daemons, install global packages, or `rm -rf` without snapshot
 - [ ] (HTTP) Every response carries `X-Robots-Tag: noindex, nofollow`; HTML (incl. error pages) has robots meta; `/robots.txt` disallows all — unless explicitly declared public-indexable
 - [ ] (HTTP) Cookie-authenticated writes follow [§4.7](./COMPONENT-SPEC.md#47-cookie-authenticated-http-writes) and pass the [§4.4](./COMPONENT-SPEC.md#44-test-requirements) acceptance and rejection tests

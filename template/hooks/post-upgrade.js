@@ -26,7 +26,13 @@ console.log('[post-upgrade] Running {{COMPONENT_NAME}}-specific migrations...\n'
 // Config migrations
 if (fs.existsSync(configPath)) {
   try {
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    let config;
+    try {
+      config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    } catch (err) {
+      // JSON.parse errors quote part of the file, which may hold secrets.
+      throw err instanceof SyntaxError ? new Error(`${configPath} is not valid JSON`) : err;
+    }
     let migrated = false;
     const migrations = [];
 
