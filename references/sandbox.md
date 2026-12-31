@@ -32,9 +32,12 @@ Where this page and Core differ, Core wins.
    [eligible](#when-a-component-runs-in-the-sandbox) service component, that
    section (even empty) makes Sandbox mode the default for new installs, so
    add it only once the component works in the sandbox.
-8. In Sandbox mode `HOME` is cleared by default when the sandbox exits. If the
-   component, or a CLI it runs, keeps a login or config in `HOME`, declare
-   `persistent_home: true` in the `sandbox:` section ([HOME](#home)).
+8. In Sandbox mode `HOME` is cleared by default when the sandbox exits. Keep
+   state the component, a CLI or an SDK must keep across runs in the data
+   directory (for a tool's own state, see
+   [COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles), principle 7).
+   Declare `persistent_home: true` in the `sandbox:` section only for such
+   state that can be kept only in `HOME` ([HOME](#home)).
 9. Write the service entry and every hook as a Node.js script inside the
    component directory.
 
@@ -377,8 +380,10 @@ In Sandbox mode `HOME` is `/home/component`. By default it is
 memory-backed and is lost when the sandbox exits.
 
 Declare `persistent_home: true` (a YAML boolean; any other value is
-ignored) under `sandbox:` when the component, or a CLI it runs, keeps a
-login, config or anything else it must not lose in `HOME`:
+ignored) under `sandbox:` when the component, a CLI or an SDK has state
+it must not lose and that state can be kept only in `HOME`. State that can
+be pointed elsewhere belongs in the data directory
+([COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles), principle 7):
 
 ```yaml
 sandbox:
@@ -783,9 +788,10 @@ Read the service logs in `~/zylos/components/<name>/logs/`.
 
 - No path in code or hooks is built from `HOME` or `os.homedir()` without
   `ZYLOS_DIR` first.
-- If the component or a CLI it runs keeps a login or config in `HOME`,
-  `SKILL.md` declares `persistent_home: true`, and the login or config is
-  still there after a service restart in Sandbox mode.
+- State the component, a CLI or an SDK must keep across runs is still
+  there after a service restart in Sandbox mode: kept in the data
+  directory, or, when it can be kept only in `HOME`, with
+  `persistent_home: true` declared in `SKILL.md`.
 - The component works in Sandbox mode and in Host mode; in both, it reads its
   config, writes its data, and its C4 calls succeed.
 - Every agent command in `SKILL.md` is a `bin` entry, documented by its
