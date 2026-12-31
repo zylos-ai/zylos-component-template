@@ -263,8 +263,10 @@ name.
   option, and do not silently overwrite an existing file.
 - **Do not prompt.** Commands must not wait for interactive input. Piped stdin
   is forwarded. For a login, print the authorization link and exit; complete
-  the login on a second run. In Sandbox mode, tokens stored in `HOME`
-  survive a restart only when `HOME` persistence is on ([HOME](#home)).
+  the login on a second run. Keep the login in the data directory
+  ([COMPONENT-SPEC 2.3](../COMPONENT-SPEC.md#23-key-principles), principle
+  7); in Sandbox mode, a login that can be kept only in `HOME` survives a
+  restart only when `HOME` persistence is on ([HOME](#home)).
 - **Keep commands short.** In Sandbox mode a command needs the running
   service: if the service is stopped, exec fails; while it restarts, exec
   waits up to 10 seconds. A restart or upgrade waits up to 5 seconds for
